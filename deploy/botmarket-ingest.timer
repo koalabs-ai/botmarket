@@ -1,0 +1,11 @@
+# botmarket-ingest.timer — systemd USER unit
+# Weekly catalog re-sync. Persistent=true catches up after downtime.
+[Unit]
+Description=Run BotMarket weekly catalog ingest
+
+[Timer]
+OnCalendar=weekly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

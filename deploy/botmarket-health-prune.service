@@ -1,0 +1,12 @@
+# botmarket-health-prune.service — systemd USER unit
+# Resume agent_health_history por día y borra el crudo de más de 30 días salvo la 1a fila por agente cada 60 h, ~1/60 (decisión c88f7d13).
+# Sin esto la base creció a 2.2 GB (94 % historial de sondas, 2026-09-19).
+[Unit]
+Description=BotMarket: resumen diario + poda de agent_health_history
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/botmarket/backend
+Environment=BOTMARKET_DB=/opt/botmarket/backend/data/botmarket.db
+ExecStart=/opt/botmarket/.venv/bin/python -m api.scripts.prune_health_history --keep-days 30 --sample-hours 60 --vacuum
+TimeoutStartSec=30min

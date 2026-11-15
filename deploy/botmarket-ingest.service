@@ -1,0 +1,21 @@
+# botmarket-ingest.service — systemd USER unit
+# Weekly full ingest of the canonical source list (T-3.2): F1+F2 scrapers,
+# pulsemcp sunset freeze, FTS rebuild. Logs to the user journal.
+# Install: cp deploy/botmarket-ingest.{service,timer} ~/.config/systemd/user/
+#          systemctl --user daemon-reload && systemctl --user enable --now botmarket-ingest.timer
+[Unit]
+Description=BotMarket v3 weekly catalog ingest
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/botmarket/backend
+Environment=BOTMARKET_DB=/opt/botmarket/backend/data/botmarket.db
+# GITHUB_TOKEN for github_repos (without it GitHub search runs unauthenticated, ~10 req/min).
+EnvironmentFile=-/opt/botmarket/.env
+ExecStart=/bin/bash /opt/botmarket/backend/scripts/run-ingest-weekly.sh
+# github_repos (3 profiles) + npm_mcp + mcp.so + the rest; give the run
+# room to finish (github_repos sleeps through API rate limits).
+# 3 h: con npm_mcp (8-oct) la corrida semanal pasa de 1 h; el 12-oct systemd la cortó a medio npm_mcp.
+TimeoutStartSec=10800

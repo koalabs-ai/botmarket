@@ -1,0 +1,15 @@
+# botmarket-health-probe.timer — systemd USER unit
+# Runs the health probe hourly. Persistent=true catches up after downtime
+# (e.g. host reboot) so the fleet-health strip never goes stale for long.
+# Fue cada 5 min hasta 2026-09-19: 45 M de filas y 2.1 GB de historial para
+# una franja que solo mira tendencia (ver prune_health_history.py).
+[Unit]
+Description=Run BotMarket agent health probe hourly
+
+[Timer]
+OnCalendar=hourly
+RandomizedDelaySec=5min
+Persistent=true
+
+[Install]
+WantedBy=timers.target

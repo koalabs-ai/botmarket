@@ -1,0 +1,11 @@
+# botmarket-health-prune.timer — systemd USER unit
+# Diario 04:30, a media hora de la sonda horaria (:00). Decisión c88f7d13.
+[Unit]
+Description=Poda diaria del historial de salud de BotMarket
+
+[Timer]
+OnCalendar=*-*-* 04:30
+Persistent=true
+
+[Install]
+WantedBy=timers.target

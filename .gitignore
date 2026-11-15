@@ -1,0 +1,12 @@
+node_modules
+.svelte-kit
+build
+.env
+.env.*
+!.env.example
+*.log
+__pycache__
+.venv
+*.egg-info
+.pytest_cache
+backend/data/freshness_state.json

@@ -1,0 +1,22 @@
+# botmarket-ingest-daily.service — systemd USER unit
+# Daily incremental GitHub refresh (item ad9277bc): pushed:>yesterday for
+# the 3 profiles (mcp, skills, agents) — updates stars/pushed_at/license/
+# language for rows we already have and picks up new repos. npm/PyPI stay
+# on the WEEKLY full sweep (botmarket-ingest.service).
+# Install: cp deploy/botmarket-ingest-daily.{service,timer} ~/.config/systemd/user/
+#          systemctl --user daemon-reload && systemctl --user enable --now botmarket-ingest-daily.timer
+[Unit]
+Description=BotMarket v3 daily incremental GitHub refresh
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/botmarket/backend
+Environment=BOTMARKET_DB=/opt/botmarket/backend/data/botmarket.db
+# GITHUB_TOKEN for github_repos (without it GitHub search runs unauthenticated, ~10 req/min).
+EnvironmentFile=-/opt/botmarket/.env
+ExecStart=/bin/bash /opt/botmarket/backend/scripts/run-ingest-daily.sh
+# 3 profiles x 480s per-profile timeout (script-internal) = 1440s worst
+# case; give headroom for GitHub rate-limit sleeps between profiles.
+TimeoutStartSec=1800

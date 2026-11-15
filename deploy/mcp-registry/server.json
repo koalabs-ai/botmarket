@@ -1,0 +1,14 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "bot.botmarket/mcp",
+  "title": "BotMarket",
+  "description": "Search MCP servers, agent skills, tools and agents, with an install command for each.",
+  "version": "3.0.0",
+  "websiteUrl": "https://botmarket.bot",
+  "remotes": [
+    {
+      "type": "streamable-http",
+      "url": "https://botmarket.bot/mcp"
+    }
+  ]
+}

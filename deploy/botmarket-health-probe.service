@@ -1,0 +1,27 @@
+# botmarket-health-probe.service — systemd USER unit
+# Probes every registered agent's <url>/health and writes results back to
+# agents.health_ok / health_latency_ms / health_checked_at (+ history table).
+# Install: see README.md "Health probe (systemd timer)".
+[Unit]
+Description=BotMarket v3 agent health probe
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+# Prod path on the server — adjust if the checkout or venv lives elsewhere.
+WorkingDirectory=/opt/botmarket/backend
+Environment=BOTMARKET_DB=/opt/botmarket/backend/data/botmarket.db
+# Use the API venv python if one exists; system python3 works too (httpx is
+# the only third-party dep, already in api/requirements.txt).
+ExecStart=/opt/botmarket/.venv/bin/python -m api.scripts.health_probe
+# Sin esto un oneshot hereda `TimeoutStartSec=infinity`: systemd NO lo mata
+# nunca. Esta sonda sale a la red contra 3 231 agentes de los que ~2 579 estan
+# caidos, asi que basta un endpoint que acepte la conexion y no responda para
+# dejarla colgada indefinidamente. Y una unit en `activating` NO aparece en
+# `list-units --state=failed`: el timer de 5 min dejaria de poder arrancar y la
+# sonda desapareceria en silencio, sin alerta.
+# Observado el 2026-08-29: una corrida tardo >10 min (arranco 11:50:04) — si
+# termino sola, pero pasada del intervalo del timer. No hubo cuelgue; el riesgo
+# es que el default no pone techo a uno.
+TimeoutStartSec=300

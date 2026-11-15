@@ -1,0 +1,13 @@
+# Names koa-publish's scan.py would otherwise flag as a personal-name leak
+# but that are this export's OWN project/brand name, or a third-party brand
+# it legitimately mentions (its registry provider) — never a person. The
+# maintainer's own personal names/aliases can never be allowed via this file
+# (PERSONAL_NAMES in koa-publish/scan.py enforces that regardless of what is
+# listed here).
+botmarket
+coinnect
+koa.dev
+# SaaS-vendor keywords in BotMarket's own domain classifier (what software
+# stack a scraped business runs) — unrelated to which internal tools KOA uses.
+kommo
+chatwoot
