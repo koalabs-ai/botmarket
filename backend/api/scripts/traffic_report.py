@@ -32,15 +32,24 @@ def _connect(db_path: str) -> sqlite3.Connection:
     return db
 
 
-def external_callers_per_week(db: sqlite3.Connection) -> int:
+def external_callers_per_week(db: sqlite3.Connection, as_of: str | None = None) -> int:
     ua_ph = ",".join("?" * len(KPI_UA_CLASSES))
     route_ph = ",".join("?" * len(KPI_ROUTE_KINDS))
-    row = db.execute(
-        f"SELECT COUNT(DISTINCT client_ip_hash) FROM access_log "
-        f"WHERE substr(ts, 1, 10) >= date('now', ?) AND client_ip_hash != '' "
-        f"AND ua_class IN ({ua_ph}) AND route_kind IN ({route_ph})",
-        (f"-{KPI_WINDOW_DAYS} days", *KPI_UA_CLASSES, *KPI_ROUTE_KINDS),
-    ).fetchone()
+    if as_of is None:
+        row = db.execute(
+            f"SELECT COUNT(DISTINCT client_ip_hash) FROM access_log "
+            f"WHERE substr(ts, 1, 10) >= date('now', ?) AND client_ip_hash != '' "
+            f"AND ua_class IN ({ua_ph}) AND route_kind IN ({route_ph})",
+            (f"-{KPI_WINDOW_DAYS} days", *KPI_UA_CLASSES, *KPI_ROUTE_KINDS),
+        ).fetchone()
+    else:
+        row = db.execute(
+            f"SELECT COUNT(DISTINCT client_ip_hash) FROM access_log "
+            f"WHERE substr(ts, 1, 10) >= date(?, ?) AND substr(ts, 1, 10) <= date(?) "
+            f"AND client_ip_hash != '' "
+            f"AND ua_class IN ({ua_ph}) AND route_kind IN ({route_ph})",
+            (as_of, f"-{KPI_WINDOW_DAYS} days", as_of, *KPI_UA_CLASSES, *KPI_ROUTE_KINDS),
+        ).fetchone()
     return int(row[0])
 
 
