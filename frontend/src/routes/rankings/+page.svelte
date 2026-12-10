@@ -1,4 +1,6 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import StateBox from '$lib/components/StateBox.svelte';
 	import Sources from '$lib/components/Sources.svelte';
 	import { onMount } from 'svelte';
 	import { api, type HealthSummary, type Rankings } from '$lib/api';
@@ -21,14 +23,15 @@
 	const rank = (i: number) => String(i + 1).padStart(2, '0');
 </script>
 
-<svelte:head><title>Rankings — BotMarket</title></svelte:head>
+<svelte:head><title>Rankings | BotMarket</title></svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">Rankings</h1>
+<header class="bm-hero">
+	<h1 class="bm-hero-title">Rankings</h1>
 	<p class="bm-dim">
-		Top MCPs by stars, shared among the items of one repository · top agents by health, skills and latency · top frameworks by stars.
+		Three lists, each ranked by a figure we store: MCP servers by stars (shared among the items of
+		one repository), agents by health and latency, frameworks by stars.
 	</p>
-</section>
+</header>
 
 {#if health}
 	<section class="fleet-strip bm-card" aria-label="Fleet health">
@@ -47,10 +50,10 @@
 {/if}
 
 {#if loading}
-	<p class="bm-dim">Loading…</p>
+	<StateBox kind="loading" what="rankings" />
 {:else if !rankings}
 	<div class="bm-card">
-		<p>Rankings unavailable right now — the API did not respond.</p>
+		<p>Rankings unavailable right now: the API did not respond.</p>
 		<p class="bm-dim">Try <a href="/mcps">/mcps</a> sorted by stars in the meantime.</p>
 	</div>
 {:else}
@@ -147,12 +150,12 @@
 		align-items: center;
 		gap: 8px;
 		flex-wrap: wrap;
-		padding: 10px 16px;
+		padding: 8px 16px;
 		margin-bottom: 20px;
 	}
 	.fleet-title {
 		font-size: 13px;
-		font-weight: 600;
+		font-weight: 550;
 		margin-right: 4px;
 	}
 	.fleet-meta {
@@ -173,7 +176,7 @@
 	.rank-row {
 		display: flex;
 		align-items: center;
-		gap: 14px;
+		gap: 16px;
 		padding: 12px 16px;
 		color: var(--ks-text);
 	}
@@ -182,7 +185,7 @@
 	}
 	.rank-num {
 		font-size: 15px;
-		font-weight: 700;
+		font-weight: 650;
 		color: var(--accent);
 		min-width: 28px;
 	}
@@ -191,11 +194,11 @@
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		gap: 2px;
+		gap: 4px;
 	}
 	.rank-name {
 		font-size: 15px;
-		font-weight: 600;
+		font-weight: 550;
 		display: flex;
 		align-items: center;
 		gap: 8px;

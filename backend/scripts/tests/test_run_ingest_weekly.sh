@@ -151,9 +151,10 @@ run_case_with_assertions() {
 # Cases
 # ----------------------------------------------------------------------
 
-# Source counts below reflect the 2026-11-15 change (item ad9277bc):
-# github_repos moved to the daily job, so the weekly script's only
-# succeeded-counted steps are the 10 SOURCES + npm_mcp = 11 total.
+# Source counts below reflect the 2026-11-15 changes: github_repos moved to
+# the daily job (item ad9277bc), and pypi_mcp was added (item 9fe23d84), so
+# the weekly script's succeeded-counted steps are the 10 SOURCES + npm_mcp +
+# pypi_mcp = 12 total.
 
 # Case 1: green path — every source succeeds, FTS rebuild succeeds.
 TMP="$(make_fixture)"
@@ -161,7 +162,7 @@ RCMAP="$(write_rc_map "$TMP")"
 run_case_with_assertions \
   "all-sources-OK" \
   "$TMP" "$RCMAP" 0 \
-  "WEEKLY-INGEST-DONE rc=0 succeeded=11 failed=0"
+  "WEEKLY-INGEST-DONE rc=0 succeeded=12 failed=0"
 
 # Case 2: BUG REGRESSION — a source fails (the actual bug 2e55f5f8 scenario).
 # Pre-fix script returned rc=1, marking the unit as failed. Post-fix: rc=0
@@ -172,7 +173,7 @@ RCMAP="$(write_rc_map "$TMP" \
 run_case_with_assertions \
   "single-source-fails-rc0" \
   "$TMP" "$RCMAP" 0 \
-  "WEEKLY-INGEST-DONE rc=0 succeeded=10 failed=1"
+  "WEEKLY-INGEST-DONE rc=0 succeeded=11 failed=1"
 
 # Case 3: multiple sources fail (mcp_registry + mcpso).
 TMP="$(make_fixture)"
@@ -182,7 +183,7 @@ RCMAP="$(write_rc_map "$TMP" \
 run_case_with_assertions \
   "two-sources-fail-rc0" \
   "$TMP" "$RCMAP" 0 \
-  "WEEKLY-INGEST-DONE rc=0 succeeded=9 failed=2"
+  "WEEKLY-INGEST-DONE rc=0 succeeded=10 failed=2"
 
 # Case 4: every source fails (worst case flaky upstream) — still rc=0
 # because the pipeline ran end-to-end and FTS rebuild succeeded.
@@ -198,11 +199,12 @@ RCMAP="$(write_rc_map "$TMP" \
   "api.scripts.ingest.git_skills=1" \
   "api.scripts.ingest.mcpso=1" \
   "api.scripts.ingest.awesome_ai_agents=1" \
-  "api.scripts.ingest.npm_mcp=1")"
+  "api.scripts.ingest.npm_mcp=1" \
+  "api.scripts.ingest.pypi_mcp=1")"
 run_case_with_assertions \
   "all-sources-fail-rc0" \
   "$TMP" "$RCMAP" 0 \
-  "WEEKLY-INGEST-DONE rc=0 succeeded=0 failed=11"
+  "WEEKLY-INGEST-DONE rc=0 succeeded=0 failed=12"
 
 # Case 5: pipeline aborted — FTS rebuild fails. rc=1 (on-call must notice).
 TMP="$(make_fixture)"
@@ -211,7 +213,7 @@ RCMAP="$(write_rc_map "$TMP" \
 run_case_with_assertions \
   "fts-rebuild-fails-rc1" \
   "$TMP" "$RCMAP" 1 \
-  "WEEKLY-INGEST-DONE rc=1 succeeded=11 failed=0"
+  "WEEKLY-INGEST-DONE rc=1 succeeded=12 failed=0"
 
 # Case 6: source fail + FTS fail — pipeline aborts, rc=1.
 TMP="$(make_fixture)"
@@ -221,7 +223,7 @@ RCMAP="$(write_rc_map "$TMP" \
 run_case_with_assertions \
   "source-and-fts-fail-rc1" \
   "$TMP" "$RCMAP" 1 \
-  "WEEKLY-INGEST-DONE rc=1 succeeded=10 failed=1"
+  "WEEKLY-INGEST-DONE rc=1 succeeded=11 failed=1"
 
 # Case 7: pulsemcp_sunset fails (downstream of source loop) — counted but
 # pipeline still completes if FTS rebuild OK.
@@ -231,7 +233,7 @@ RCMAP="$(write_rc_map "$TMP" \
 run_case_with_assertions \
   "pulsemcp-sunset-fails-rc0" \
   "$TMP" "$RCMAP" 0 \
-  "WEEKLY-INGEST-DONE rc=0 succeeded=11 failed=1"
+  "WEEKLY-INGEST-DONE rc=0 succeeded=12 failed=1"
 
 # ----------------------------------------------------------------------
 # Summary

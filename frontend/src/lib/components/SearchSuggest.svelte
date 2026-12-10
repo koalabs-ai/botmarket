@@ -177,7 +177,7 @@
 				<p class="suggest-note">Searching…</p>
 			{:else if sections.length === 0 && fetched}
 				<p class="suggest-note">
-					No matches for <span class="bm-mono">"{q.trim()}"</span> — press Enter for full search.
+					No matches for <span class="bm-mono">"{q.trim()}"</span>. Press Enter for the full search.
 				</p>
 			{:else}
 				{#each sections as section (section.type)}
@@ -205,7 +205,11 @@
 					</div>
 				{/each}
 			{/if}
-			<p class="suggest-hint bm-mono">↑↓ navigate · ↵ select · esc close</p>
+			<p class="suggest-hint">
+				<span><kbd class="suggest-kbd">↑↓</kbd> navigate</span>
+				<span><kbd class="suggest-kbd">↵</kbd> select</span>
+				<span><kbd class="suggest-kbd">esc</kbd> close</span>
+			</p>
 		</div>
 	{/if}
 </div>
@@ -221,8 +225,8 @@
 		gap: 8px;
 		padding: 0 12px;
 		background: var(--ks-surface);
-		border: 1px solid var(--ks-border);
-		border-radius: 8px;
+		border: 1px solid var(--ks-border-bright);
+		border-radius: var(--bm-radius-input);
 		color: var(--ks-faint);
 		transition:
 			border-color var(--motion-short) var(--ease-standard),
@@ -230,7 +234,7 @@
 	}
 	.suggest-box:focus-within {
 		border-color: var(--accent);
-		box-shadow: 0 0 0 3px var(--accent-glow);
+		box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 24%, transparent);
 	}
 	.suggest-box input {
 		flex: 1;
@@ -247,10 +251,10 @@
 	}
 	.suggest-hero .suggest-box {
 		padding: 0 16px;
-		border-radius: 10px;
+		border-radius: var(--bm-radius-card);
 	}
 	.suggest-hero .suggest-box input {
-		padding: 14px 0;
+		padding: 16px 0;
 		font-size: 16px;
 	}
 	.suggest-overlay .suggest-box input {
@@ -258,10 +262,10 @@
 		font-size: 16px;
 	}
 	.suggest-kbd {
-		font-size: 10px;
-		padding: 2px 6px;
-		border: 1px solid var(--ks-border);
-		border-radius: 4px;
+		font-size: 11.5px;
+		padding: 4px 8px;
+		border: 1px solid var(--ks-border-bright);
+		border-radius: var(--bm-radius-pill);
 		color: var(--ks-faint);
 		white-space: nowrap;
 	}
@@ -275,9 +279,9 @@
 		overflow-y: auto;
 		background: var(--ks-card);
 		border: 1px solid var(--ks-border-bright);
-		border-radius: 10px;
-		box-shadow: var(--shadow-card);
-		padding: 6px;
+		border-radius: var(--bm-radius-card);
+		box-shadow: none;
+		padding: 8px;
 		animation: suggest-in var(--motion-short) var(--ease-emphasized);
 	}
 	@keyframes suggest-in {
@@ -291,17 +295,15 @@
 		}
 	}
 	.suggest-section {
-		margin: 6px 6px 2px;
-		font-family: 'JetBrains Mono', ui-monospace, monospace;
-		font-size: 10px;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
+		margin: 8px 8px 4px;
+		font-family: var(--bm-font-mono);
+		font-size: 11.5px;
+		font-weight: 550;
 		color: var(--ks-faint);
 	}
 	.suggest-item {
 		display: block;
-		padding: 8px 10px;
+		padding: 8px 8px;
 		border-radius: 6px;
 		font-size: 14px;
 		color: var(--ks-text);
@@ -311,20 +313,23 @@
 		color: var(--ks-text);
 	}
 	.suggest-item[data-active='true'] {
-		background: var(--accent-glow);
+		background: color-mix(in srgb, var(--accent) 12%, transparent);
 		border-color: var(--accent);
 	}
 	.suggest-note {
 		margin: 0;
-		padding: 10px;
+		padding: 8px;
 		font-size: 13px;
 		color: var(--ks-dim);
 	}
 	.suggest-hint {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px 16px;
 		margin: 4px 0 0;
-		padding: 6px 10px 4px;
+		padding: 8px 8px 4px;
 		border-top: 1px solid var(--ks-border);
-		font-size: 10px;
+		font-size: 11.5px;
 		color: var(--ks-faint);
 	}
 </style>

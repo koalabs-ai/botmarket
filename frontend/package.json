@@ -11,7 +11,10 @@
 		"prepare": "svelte-kit sync || echo ''",
 		"check": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json",
 		"check:watch": "svelte-kit sync && svelte-check --tsconfig ./tsconfig.json --watch",
-		"verify:theme": "./scripts/verify-theme.sh"
+		"verify:theme": "./scripts/verify-theme.sh",
+		"brand": "python3 -I scripts/build-brand.py",
+		"logos": "python3 -I scripts/make-logos.py",
+		"brand:check": "python3 -I scripts/build-brand.py --check"
 	},
 	"devDependencies": {
 		"@sveltejs/adapter-static": "^3.0.10",

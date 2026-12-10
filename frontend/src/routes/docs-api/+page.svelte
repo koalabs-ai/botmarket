@@ -1,3 +1,4 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { api, type OpenApiDoc } from '$lib/api';
@@ -34,20 +35,20 @@
 </script>
 
 <svelte:head>
-	<title>API docs — BotMarket</title>
+	<title>API docs | BotMarket</title>
 	<meta
 		name="description"
 		content="BotMarket REST API reference, generated from the live OpenAPI 3.1 schema at /openapi.json."
 	/>
 </svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">API docs</h1>
+<header class="bm-hero">
+	<h1 class="bm-hero-title">API docs</h1>
 	<p class="bm-dim">
 		Generated from the live schema at <a href="/openapi.json" class="bm-mono">/openapi.json</a>.
-		Prefer the MCP server for agents — see <a href="/developers">/developers</a>.
+		Agents should prefer the MCP server; see <a href="/developers">/developers</a>.
 	</p>
-</section>
+</header>
 
 {#if loading}
 	<!-- Static shell (what a non-JS client/crawler sees): a working link to the real schema, not
@@ -64,32 +65,48 @@
 	</p>
 {:else}
 	<p class="bm-dim">
-		{doc.info.title} v{doc.info.version} — {rows.length} operations across
+		{doc.info.title} v{doc.info.version}, {rows.length} operations across
 		{Object.keys(doc.paths).length} paths.
 	</p>
-	<table>
-		<thead>
-			<tr>
-				<th>Method</th>
-				<th>Path</th>
-				<th>Tags</th>
-				<th>Summary</th>
-			</tr>
-		</thead>
-		<tbody>
-			{#each rows as row}
+	<!-- The operation list is wide by nature (a method, a path, tags and a
+	     sentence). It scrolls INSIDE this box so the page never does (rule 32). -->
+	<div class="wrap">
+		<table>
+			<thead>
 				<tr>
-					<td class="bm-mono">{row.method.toUpperCase()}</td>
-					<td class="bm-mono">{row.path}</td>
-					<td class="bm-dim">{row.tags.join(', ')}</td>
-					<td>{row.summary}</td>
+					<th scope="col">Method</th>
+					<th scope="col">Path</th>
+					<th scope="col">Tags</th>
+					<th scope="col">Summary</th>
 				</tr>
-			{/each}
-		</tbody>
-	</table>
+			</thead>
+			<tbody>
+				{#each rows as row (row.method + row.path)}
+					<tr>
+						<td class="bm-mono">{row.method.toUpperCase()}</td>
+						<td class="bm-mono path">{row.path}</td>
+						<td class="bm-dim">{row.tags.join(', ')}</td>
+						<td class="sum">{row.summary}</td>
+					</tr>
+				{/each}
+			</tbody>
+		</table>
+	</div>
 {/if}
 
 <style>
+	.wrap {
+		border: 1px solid var(--ks-border);
+		border-radius: var(--bm-radius-card);
+		background: var(--ks-card);
+		overflow-x: auto;
+	}
+	.path {
+		white-space: nowrap;
+	}
+	.sum {
+		min-width: 24ch;
+	}
 	table {
 		width: 100%;
 		border-collapse: collapse;
@@ -98,7 +115,7 @@
 	th,
 	td {
 		text-align: left;
-		padding: 6px 10px;
+		padding: 8px 8px;
 		border-bottom: 1px solid var(--ks-border);
 		vertical-align: top;
 	}

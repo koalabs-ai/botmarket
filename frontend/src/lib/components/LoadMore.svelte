@@ -40,6 +40,6 @@
 	}
 	button {
 		min-height: 44px;
-		padding: 10px 18px;
+		padding: 8px 16px;
 	}
 </style>

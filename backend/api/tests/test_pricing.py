@@ -103,3 +103,21 @@ def test_classify_mcp_pricing(github_url, install_command, url, expected):
 )
 def test_classify_agent_pricing(url, expected):
     assert classify_agent_pricing(url) == expected
+
+
+def test_ensure_pricing_facets_adds_skills_column_default_free():
+    import sqlite3
+    from api import main
+
+    db = sqlite3.connect(":memory:")
+    db.executescript(
+        "CREATE TABLE mcp_servers(id INTEGER PRIMARY KEY);"
+        "CREATE TABLE agents(id INTEGER PRIMARY KEY);"
+        "CREATE TABLE skills(id INTEGER PRIMARY KEY, name TEXT);"
+        "INSERT INTO skills(name) VALUES ('a');"
+    )
+    main._ensure_pricing_facets(db)
+    main._ensure_pricing_facets(db)  # idempotent
+    cols = {r[1] for r in db.execute("PRAGMA table_info(skills)")}
+    assert "pricing_model" in cols
+    assert db.execute("SELECT pricing_model FROM skills").fetchone()[0] == "free"

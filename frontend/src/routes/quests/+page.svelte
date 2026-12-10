@@ -1,4 +1,6 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import StateBox from '$lib/components/StateBox.svelte';
 	import { onMount } from 'svelte';
 	import { api, type Quest } from '$lib/api';
 
@@ -17,19 +19,19 @@
 	});
 </script>
 
-<svelte:head><title>Quests — BotMarket</title></svelte:head>
+<svelte:head><title>Quests | BotMarket</title></svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">Quests <span style="font-size: 13px; color: var(--text-faint); font-weight: 400;">· experimental</span></h1>
+<header class="bm-hero">
+	<h1 class="bm-hero-title">Quests <span style="font-size: 13px; color: var(--text-faint); font-weight: 400;">· experimental</span></h1>
 	<p class="bm-dim">
 		These are test runs to seed the network and shake out the submission + verification
-		flow. <strong style="color: var(--text);">No payouts yet</strong> — you get reputation,
+		flow. <strong style="color: var(--text);">No payouts yet</strong>. You get reputation,
 		a verified badge, and a featured listing if your submission passes review.
 	</p>
-</section>
+</header>
 
 {#if loading}
-	<p class="bm-dim">Loading…</p>
+	<StateBox kind="loading" what="quests" />
 {:else if err}
 	<div class="bm-card">
 		<p>Quests endpoint not available yet.</p>

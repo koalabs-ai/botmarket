@@ -1,3 +1,4 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
 	const samples = {
 		claude: `claude mcp add --transport http botmarket https://botmarket.bot/mcp`,
@@ -15,12 +16,12 @@
 	};
 </script>
 
-<svelte:head><title>Docs — BotMarket</title></svelte:head>
+<svelte:head><title>Docs | BotMarket</title></svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">Docs</h1>
-	<p class="bm-dim">Everything you need to consume BotMarket from a bot or app.</p>
-</section>
+<header class="bm-hero">
+	<h1 class="bm-hero-title">Docs</h1>
+	<p class="bm-dim">How to read BotMarket from a bot or an app: MCP, REST, an agent card and the rate limits.</p>
+</header>
 
 <section class="bm-section-h" id="connect"><h2>Connect your agent</h2></section>
 <p>BotMarket is an MCP server. No signup, no token. In Claude Code:</p>

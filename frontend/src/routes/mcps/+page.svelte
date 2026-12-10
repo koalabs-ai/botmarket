@@ -1,5 +1,5 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
-	import Sources from '$lib/components/Sources.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api, type Facets, type Mcp } from '$lib/api';
@@ -17,6 +17,10 @@
 	import { categoryChips } from '$lib/categoryChips';
 	import FilterChips from '$lib/components/FilterChips.svelte';
 	import PopularSearches from '$lib/components/PopularSearches.svelte';
+	import StatsStrip from '$lib/components/StatsStrip.svelte';
+	import MarketTable from '$lib/components/MarketTable.svelte';
+	import PageHead from '$lib/components/PageHead.svelte';
+	import StateBox from '$lib/components/StateBox.svelte';
 
 	const PAGE_SIZE = 60;
 	const SORTS = [
@@ -58,12 +62,6 @@
 	}, (m) => m.slug);
 
 	const fmt = (n: number) => n.toLocaleString('en-US');
-
-	/** Only when there is a command to run: `source` and `none` are not an install. */
-	function installLabel(m: Mcp): string | null {
-		const kind = m.install?.kind;
-		return kind && kind !== 'source' && kind !== 'none' ? kind : null;
-	}
 
 	$effect(() => {
 		q = page.url.searchParams.get('q') ?? '';
@@ -126,6 +124,12 @@
 		apply();
 	}
 
+	/** A sortable column head is the same action as the sort select. */
+	function sortBy(value: string) {
+		filters = { ...filters, sort: value };
+		apply();
+	}
+
 	function setFilters(next: BrowseFilters) {
 		filters = next;
 		apply();
@@ -133,21 +137,21 @@
 </script>
 
 <svelte:head>
-	<title>MCP servers — BotMarket</title>
+	<title>MCP servers | BotMarket</title>
 </svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">MCP servers</h1>
-	<p class="bm-dim">Model Context Protocol servers from across the ecosystem.</p>
-</section>
+<StatsStrip />
 
-<form onsubmit={runSearch} class="bm-row" style="margin-bottom: 6px;">
+<PageHead
+	title="MCP servers"
+	sub="Model Context Protocol servers from across the ecosystem, ranked by what we can measure. Open one for the command that installs it and the catalog it came from."
+/>
+
+<form onsubmit={runSearch} class="bm-row search">
 	<input
 		type="search"
 		bind:value={q}
 		placeholder="Search by name, capability, client (e.g. cursor, postgres, browser)…"
-		class="bm-mono"
-		style="flex:1; min-width:280px; padding:10px 14px; background:var(--bg-card); border:1px solid var(--border); border-radius:7px; color:var(--text); font-size:14px;"
 	/>
 	<button class="bm-btn bm-btn-primary" type="submit">Search</button>
 </form>
@@ -163,75 +167,30 @@
 </label>
 
 {#if pager.loading}
-	<p class="bm-dim" role="status">Loading…</p>
+	<StateBox kind="loading" what="MCP servers" reserve={1400} />
 {:else if pager.error}
-	<div class="bm-card" style="margin-top: 16px;">
-		<p>The catalog did not load.</p>
-		<button type="button" class="bm-btn" onclick={pager.reload}>Try again</button>
-	</div>
+	<StateBox kind="error" what="catalog" onRetry={pager.reload} />
 {:else if pager.rows.length === 0}
-	<div class="bm-card" style="margin-top: 16px;">
-		<p>
-			0 matches{#if q}&nbsp;for <span class="bm-mono">"{q}"</span
-			>{/if}{#if category}&nbsp;in <span class="bm-mono">{category}</span>{/if}.
-		</p>
-		<p class="bm-dim">
-			{#if isFiltering(filters)}
-				Language and licence are known for only some servers, so these filters narrow a lot.
-				Clear them, or
-			{:else}
-				Try one of the popular searches above, or
-			{/if}
-			<a href="/mcps" data-sveltekit-reload>browse all MCPs</a>.
-		</p>
-	</div>
-{:else}
-	<p class="bm-dim" style="margin: 16px 0;">
-		{#if pager.total !== null}
-			<span class="bm-mono">{fmt(pager.total)}</span> result{pager.total === 1 ? '' : 's'}
+	<StateBox kind="empty" what="MCP servers">
+		{#if isFiltering(filters)}
+			Language and licence are known for only some servers, so those filters narrow a lot. Clear
+			them, or
 		{:else}
-			{pager.hasMore ? 'Top' : ''} <span class="bm-mono">{pager.rows.length}</span>
+			Try one of the popular searches above, or
+		{/if}
+		<a href="/mcps" data-sveltekit-reload>browse all MCP servers</a>.
+	</StateBox>
+{:else}
+	<p class="bm-dim count">
+		{#if pager.total !== null}
+			<span class="bm-num">{fmt(pager.total)}</span> result{pager.total === 1 ? '' : 's'}
+		{:else}
+			{pager.hasMore ? 'Top' : ''} <span class="bm-num">{pager.rows.length}</span>
 			result{pager.rows.length === 1 ? '' : 's'}
 		{/if}
-		{#if q}for <span class="bm-mono">"{q}"</span>{/if}
+		{#if q}for <strong>{q}</strong>{/if}
 	</p>
-	<div class="bm-grid bm-grid-wide">
-		{#each pager.rows as mcp (mcp.slug)}
-			<div class="bm-card-wrap">
-				<a class="bm-card bm-card-glow" href="/mcp/{mcp.slug}">
-					<div class="bm-row" style="margin-bottom: 8px;">
-						{#if mcp.category}
-							<span class="bm-chip">{mcp.category}</span>
-						{/if}
-						{#if mcp.pricing_model && mcp.pricing_model !== 'unknown'}
-							<span class="bm-chip">{mcp.pricing_model}</span>
-						{/if}
-						{#if installLabel(mcp)}
-							<span class="bm-chip bm-chip-ok">{installLabel(mcp)}</span>
-						{/if}
-						{#if mcp.stars}
-							<span
-								class="bm-chip"
-								title={mcp.stars_scope === 'repo-shared' ? "Stars of the parent repository" : undefined}
-							>
-								★ {fmt(mcp.stars)}{mcp.stars_scope === 'repo-shared' ? ' repo' : ''}
-							</span>
-						{/if}
-						{#if mcp.language}
-							<span class="bm-chip">{mcp.language}</span>
-						{/if}
-					</div>
-					<h3 style="margin: 0 0 6px; font-size: 16px;">{mcp.name}</h3>
-					{#if mcp.description}
-						<p class="bm-dim" style="margin: 0; font-size: 13px; line-height: 1.5;">
-							{mcp.description.slice(0, 180)}{mcp.description.length > 180 ? '…' : ''}
-						</p>
-					{/if}
-				</a>
-				<Sources attribution={mcp.attribution} compact />
-			</div>
-		{/each}
-	</div>
+	<MarketTable rows={pager.rows} startRank={1} sort={filters.sort} onSort={sortBy} />
 	<LoadMore
 		shown={pager.rows.length}
 		total={pager.total}
@@ -243,6 +202,18 @@
 {/if}
 
 <style>
+	.search {
+		margin-bottom: 8px;
+	}
+	.search input {
+		flex: 1;
+		min-width: 240px;
+		padding: 8px 12px;
+	}
+	.count {
+		margin: 16px 0;
+		font-size: 13.5px;
+	}
 	.show-hidden {
 		display: flex;
 		align-items: center;

@@ -46,7 +46,8 @@ CREATE TABLE agents (
     registered_at TEXT DEFAULT (datetime('now')),
     updated_at TEXT DEFAULT (datetime('now')),
     sources TEXT,
-    language TEXT, license TEXT, is_open INTEGER, pushed_at TEXT
+    language TEXT, license TEXT, is_open INTEGER, pushed_at TEXT,
+    stars INTEGER DEFAULT 0, forks INTEGER DEFAULT 0
 );
 CREATE TABLE mcp_servers (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -67,7 +68,8 @@ CREATE TABLE mcp_servers (
     pricing_model TEXT,
     tags TEXT,
     sources TEXT,
-    language TEXT, license TEXT, is_open INTEGER, pushed_at TEXT, downloads_weekly INTEGER
+    language TEXT, license TEXT, is_open INTEGER, pushed_at TEXT, downloads_weekly INTEGER,
+    forks INTEGER, ingested_at TEXT
 );
 CREATE TABLE frameworks (
     id INTEGER PRIMARY KEY AUTOINCREMENT,

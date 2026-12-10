@@ -1,4 +1,6 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import StateBox from '$lib/components/StateBox.svelte';
 	import Sources from '$lib/components/Sources.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
@@ -67,22 +69,21 @@
 	}
 </script>
 
-<svelte:head><title>Payments — BotMarket</title></svelte:head>
+<svelte:head><title>Payments | BotMarket</title></svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">Payments</h1>
+<header class="bm-hero">
+	<h1 class="bm-hero-title">Payments</h1>
 	<p class="bm-dim">
-		x402, MTP (Machine Tree Protocol), MRP, L402 — services accepting agent-native payments.
+		x402, MTP (Machine Tree Protocol), MRP and L402: services that accept agent-native payments.
 	</p>
-</section>
+</header>
 
 <form onsubmit={runSearch} class="bm-row" style="margin-bottom: 6px;">
 	<input
 		type="search"
 		bind:value={q}
 		placeholder="Search payment services…"
-		class="bm-mono"
-		style="flex:1; min-width:280px; padding:10px 14px; background:var(--ks-card); border:1px solid var(--ks-border); border-radius:7px; color:var(--ks-text); font-size:14px;"
+		class="list-search"
 	/>
 	<button class="bm-btn bm-btn-primary" type="submit">Search</button>
 </form>
@@ -90,14 +91,9 @@
 <FilterChips options={CATEGORIES} selected={category} onSelect={pickCategory} ariaLabel="Category" />
 
 {#if loading}
-	<p class="bm-dim">Loading…</p>
+	<StateBox kind="loading" what="x402 services" />
 {:else if services.length === 0}
-	<div class="bm-card" style="margin-top: 16px;">
-		<p>
-			0 matches{#if q}&nbsp;for <span class="bm-mono">"{q}"</span>{/if}.
-		</p>
-		<p class="bm-dim">Try a different query or clear the category filter.</p>
-	</div>
+	<StateBox kind="empty" what="x402 services" detail="Try a different query, or clear the filters above." />
 {:else}
 	<p class="bm-dim" style="margin: 16px 0;">
 		<span class="bm-mono">{services.length}</span> service{services.length === 1 ? '' : 's'}
@@ -122,3 +118,11 @@
 		{/each}
 	</div>
 {/if}
+
+<style>
+	.list-search {
+		flex: 1;
+		min-width: 240px;
+		padding: 8px 12px;
+	}
+</style>

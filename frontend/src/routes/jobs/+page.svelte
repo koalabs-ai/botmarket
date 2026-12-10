@@ -1,4 +1,6 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import StateBox from '$lib/components/StateBox.svelte';
 	import { onMount } from 'svelte';
 	import { api, type JobBoard } from '$lib/api';
 
@@ -18,22 +20,22 @@
 </script>
 
 <svelte:head>
-	<title>AI Jobs — BotMarket</title>
+	<title>AI Jobs | BotMarket</title>
 	<meta
 		name="description"
 		content="Curated job boards, feeds and ATS public APIs where AI engineering roles get published."
 	/>
 </svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">AI Jobs</h1>
+<header class="bm-hero">
+	<h1 class="bm-hero-title">AI Jobs</h1>
 	<p class="bm-dim" style="max-width: 720px;">
 		A hand-curated list of where AI engineering jobs get published: job boards, boards with
 		machine-readable feeds (RSS/JSON), and the public ATS APIs (Greenhouse, Ashby, Lever) that
 		serve every company's open roles without a key. Listings themselves stay on the boards —
 		BotMarket points to them, it does not re-gather them.
 	</p>
-</section>
+</header>
 
 <section class="bm-section-h">
 	<h2>Boards &amp; feeds</h2>
@@ -43,7 +45,7 @@
 </section>
 
 {#if loading}
-	<p class="bm-faint">Loading…</p>
+	<StateBox kind="loading" what="job boards" />
 {:else if failed}
 	<div class="bm-card"><p>Could not load the job boards. Try again in a minute.</p></div>
 {:else}

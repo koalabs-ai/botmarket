@@ -31,31 +31,37 @@
 	.popular {
 		display: flex;
 		align-items: center;
-		gap: 6px;
+		gap: 8px;
 		flex-wrap: wrap;
 		margin: 12px 0 4px;
 	}
 	.label {
 		font-size: 11px;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
 		color: var(--text-faint);
 		margin-right: 4px;
 	}
 	.term {
-		font-family: 'JetBrains Mono', monospace;
+		min-height: 32px;
+		display: inline-flex;
+		align-items: center;
+		font-family: var(--bm-font-mono);
 		font-size: 12px;
-		padding: 3px 9px;
+		padding: 4px 8px;
 		border-radius: 999px;
 		background: transparent;
 		border: 1px solid var(--border);
 		color: var(--text-dim);
 		cursor: pointer;
-		transition: all 0.15s;
+		transition: border-color var(--motion-short) var(--ease-standard), color var(--motion-short) var(--ease-standard);
 	}
 	.term:hover {
 		color: var(--cyan);
 		border-color: var(--cyan);
 		background: var(--cyan-glow);
+	}
+	@media (max-width: 720px) {
+		.term {
+			min-height: 44px;
+		}
 	}
 </style>

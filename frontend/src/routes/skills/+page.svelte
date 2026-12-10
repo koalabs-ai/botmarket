@@ -1,5 +1,5 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
-	import Sources from '$lib/components/Sources.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api, type Facets, type Skill } from '$lib/api';
@@ -14,6 +14,12 @@
 	import BrowseControls from '$lib/components/BrowseControls.svelte';
 	import LoadMore from '$lib/components/LoadMore.svelte';
 	import FilterChips from '$lib/components/FilterChips.svelte';
+	import PageHead from '$lib/components/PageHead.svelte';
+	import StateBox from '$lib/components/StateBox.svelte';
+	import RankTable from '$lib/components/RankTable.svelte';
+	import type { Col, Row } from '$lib/table';
+	import { ago, num } from '$lib/market';
+	import { sourceCell } from '$lib/table';
 
 	const PAGE_SIZE = 60;
 	const SORTS = [
@@ -101,25 +107,81 @@
 		filters = next;
 		apply();
 	}
+
+	/** Only these two: they are the only orders the skills endpoint can return. */
+	const COLS: Col[] = [
+		{ key: 'tags', label: 'Tags' },
+		{ key: 'pricing', label: 'Price' },
+		{ key: 'agent', label: 'Agent' },
+		{ key: 'stars', label: 'Stars', align: 'num', sort: 'popular' },
+		{ key: 'added', label: 'Added', align: 'num', sort: 'recent' },
+		{ key: 'source', label: 'Source', wide: true, title: 'The public catalog this record was gathered from' }
+	];
+
+	const table = $derived<Row[]>(
+		pager.rows.map((sk) => {
+			const tags = parseTags(sk.tags);
+			return {
+				id: String(sk.id),
+				href: sk.slug ? `/skill/${encodeURIComponent(sk.slug)}` : (sk.url ?? '#'),
+				name: sk.name,
+				sub: sk.description ? sk.description.slice(0, 90) : null,
+				meta: [
+					...(sk.pricing_model && sk.pricing_model !== 'unknown'
+						? [sk.pricing_model === 'free' ? 'Free' : sk.pricing_model === 'freemium' ? 'Freemium' : 'Paid']
+						: []),
+					...(sk.stars ? [`★ ${num(sk.stars)}`] : []),
+					ago(sk.created_at)
+				],
+				cells: {
+					tags: tags.length ? { text: tags[0], chip: true, tone: 'muted' } : null,
+					pricing: {
+						text: sk.pricing_model === 'paid' ? 'Paid' : sk.pricing_model === 'freemium' ? 'Freemium' : 'Free',
+						chip: true,
+						tone: sk.pricing_model === 'paid' || sk.pricing_model === 'freemium' ? 'accent' : 'ok'
+					},
+					agent: sk.agent_slug
+						? {
+								text: sk.agent_name ?? sk.agent_slug,
+								chip: true,
+								href: `/agent/${sk.agent_slug}`
+							}
+						: null,
+					stars: {
+						text: sk.stars === null || sk.stars === undefined ? null : num(sk.stars),
+						note: sk.stars_scope === 'repo-shared' ? 'repo' : undefined,
+						title:
+							sk.stars_scope === 'repo-shared'
+								? 'Stars of the parent repository, not of this skill alone'
+								: undefined
+					},
+					added: { text: ago(sk.created_at), title: sk.created_at ?? 'no date recorded' },
+					source: sourceCell(sk.attribution)
+				},
+				badge: sk.slug ? { text: 'open', href: `/skill/${encodeURIComponent(sk.slug)}` } : null
+			};
+		})
+	);
+
+	function sortBy(value: string) {
+		filters = { ...filters, sort: value };
+		apply();
+	}
 </script>
 
-<svelte:head><title>Skills — BotMarket</title></svelte:head>
+<svelte:head><title>Skills | BotMarket</title></svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">Skills</h1>
-	<p class="bm-dim">
-		Agent skills (SKILL.md) gathered from public catalogs and the agents listed here. Open one for
-		its install command; BotMarket never hosts the skill itself.
-	</p>
-</section>
+<PageHead
+	title="Skills"
+	sub="Agent skills (SKILL.md) gathered from public catalogs and from the agents listed here. Open one for its install command. BotMarket never hosts the skill itself."
+/>
 
 <form onsubmit={runSearch} class="bm-row" style="margin-bottom: 6px;">
 	<input
 		type="search"
 		bind:value={q}
 		placeholder="Search skills by name, description or tag…"
-		class="bm-mono"
-		style="flex:1; min-width:280px; padding:10px 14px; background:var(--ks-card); border:1px solid var(--ks-border); border-radius:7px; color:var(--ks-text); font-size:14px;"
+		class="list-search"
 	/>
 	<button class="bm-btn bm-btn-primary" type="submit">Search</button>
 </form>
@@ -131,58 +193,29 @@
 <BrowseControls {filters} {facets} sorts={SORTS} onChange={setFilters} />
 
 {#if pager.loading}
-	<p class="bm-dim" role="status">Loading…</p>
+	<StateBox kind="loading" what="skills" reserve={1400} />
 {:else if pager.error}
-	<div class="bm-card" style="margin-top: 16px;">
-		<p>The catalog did not load.</p>
-		<button type="button" class="bm-btn" onclick={pager.reload}>Try again</button>
-	</div>
+	<StateBox kind="error" what="catalog" onRetry={pager.reload} />
 {:else if pager.rows.length === 0}
-	<div class="bm-card" style="margin-top: 16px;">
-		<p>
-			0 matches{#if q}&nbsp;for <span class="bm-mono">"{q}"</span>{/if}.
-		</p>
-		<p class="bm-dim">Try a different query or clear the agent filter.</p>
-	</div>
+	<StateBox
+		kind="empty"
+		what="skills"
+		detail="Try a different query, or clear the agent filter above."
+	/>
 {:else}
-	<p class="bm-dim" style="margin: 16px 0;">
-		<span class="bm-mono">{fmt(pager.total ?? pager.rows.length)}</span> skill{pager.total === 1 ? '' : 's'}
-		{#if q}for <span class="bm-mono">"{q}"</span>{/if}
+	<p class="bm-dim count">
+		<span class="bm-num">{fmt(pager.total ?? pager.rows.length)}</span>
+		skill{pager.total === 1 ? '' : 's'}
+		{#if q}for <strong>{q}</strong>{/if}
 	</p>
-	<div class="bm-grid">
-		{#each pager.rows as skill (skill.id)}
-			<div class="bm-card">
-				<div class="bm-row" style="margin-bottom: 8px;">
-					{#if skill.agent_slug}
-						<a class="bm-chip bm-chip-purple" href="/agent/{skill.agent_slug}">
-							{skill.agent_name ?? skill.agent_slug}
-						</a>
-					{/if}
-					{#each parseTags(skill.tags).slice(0, 3) as tag (tag)}
-						<span class="bm-chip">{tag}</span>
-					{/each}
-					{#if skill.stars}
-						<span class="bm-chip" title={skill.stars_scope === 'repo-shared' ? 'Stars of the parent repository' : undefined}>
-							★ {fmt(skill.stars)}{skill.stars_scope === 'repo-shared' ? ' repo' : ''}
-						</span>
-					{/if}
-				</div>
-				<h3 style="margin: 0 0 6px; font-size: 16px; overflow-wrap: anywhere;">
-					{#if skill.slug}
-						<a href="/skill/{encodeURIComponent(skill.slug)}">{skill.name}</a>
-					{:else}
-						{skill.name}
-					{/if}
-				</h3>
-				{#if skill.description}
-					<p class="bm-dim" style="margin: 0; font-size: 13px; line-height: 1.5;">
-						{skill.description.slice(0, 180)}{skill.description.length > 180 ? '…' : ''}
-					</p>
-				{/if}
-				<Sources attribution={skill.attribution} compact />
-			</div>
-		{/each}
-	</div>
+	<RankTable
+		cols={COLS}
+		rows={table}
+		sort={filters.sort}
+		defaultSort="popular"
+		onSort={sortBy}
+		badgeLabel="Detail"
+	/>
 	<LoadMore
 		shown={pager.rows.length}
 		total={pager.total}
@@ -192,3 +225,15 @@
 		onMore={pager.more}
 	/>
 {/if}
+
+<style>
+	.count {
+		margin: 16px 0;
+		font-size: 13.5px;
+	}
+	.list-search {
+		flex: 1;
+		min-width: 240px;
+		padding: 8px 12px;
+	}
+</style>

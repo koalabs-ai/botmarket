@@ -1,10 +1,15 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	/* The shell every route wears: the mark, one row of sections, the search, the
+	 * theme toggle, and a footer that credits the catalogs. Nothing here is
+	 * decorative — the dot that used to sit beside the name is now the mark. */
 	import { page } from '$app/state';
+	import { onNavigate } from '$app/navigation';
 	import { Moon, Sun, Server, Bot, Search, Sparkles, BookOpen, X } from '@lucide/svelte';
 	import { onMount } from 'svelte';
 	import SearchSuggest from '$lib/components/SearchSuggest.svelte';
 
-	let theme = $state<'dark' | 'light'>('dark');
+	let theme = $state<'dark' | 'light'>('light');
 	let mobileSearchOpen = $state(false);
 	const year = new Date().getFullYear();
 
@@ -14,31 +19,50 @@
 		toggle(): 'dark' | 'light';
 	}
 
-	let ceibaSlot: HTMLElement | undefined = $state();
+	/** The browser chrome takes the page's own ground, read off the live token so
+	 *  it follows the toggle instead of being written down twice. */
+	function syncThemeColor() {
+		const bg = getComputedStyle(document.documentElement).getPropertyValue('--ks-bg').trim();
+		const meta = document.querySelector('meta[name="theme-color"]');
+		if (meta && bg) meta.setAttribute('content', bg);
+	}
 
 	onMount(() => {
-		// ceiba.to badge: the static anchors in the footer are the crawlable part.
-		if (ceibaSlot && !ceibaSlot.querySelector('script')) {
-			const s = document.createElement('script');
-			s.src = 'https://ceiba.to/badge.js';
-			s.defer = true;
-			s.dataset.ceiba = 'botmarket';
-			s.dataset.lang = 'en';
-			ceibaSlot.appendChild(s);
-		}
+		// ceiba.to/badge.js fetches ceibas-live.json with no CORS header (console
+		// error on every page); the static anchors in the footer below are the
+		// crawlable, error-free part — drop the dynamic badge entirely.
 		const ks = (window as unknown as { KsTheme?: KsThemeApi }).KsTheme;
-		theme = ks ? ks.get() : (document.documentElement.getAttribute('data-theme') as 'dark' | 'light') || 'dark';
+		theme = ks
+			? ks.get()
+			: ((document.documentElement.getAttribute('data-theme') as 'dark' | 'light') ?? 'light');
+		syncThemeColor();
 		// Stay in sync with cross-frame/querystring theme changes.
 		const onChanged = (ev: Event) => {
 			theme = (ev as CustomEvent<{ theme: 'dark' | 'light' }>).detail.theme;
+			syncThemeColor();
 		};
 		window.addEventListener('koa-theme-changed', onChanged);
 		return () => window.removeEventListener('koa-theme-changed', onChanged);
 	});
 
+	/* A page change is a cross-fade, 230 ms end to end, and only where the
+	 * platform supports it and the visitor has not asked for less motion
+	 * (Floor 7; the keyframes themselves are disabled in botmarket.css). */
+	onNavigate((navigation) => {
+		if (!document.startViewTransition) return;
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		return new Promise((resolve) => {
+			document.startViewTransition(async () => {
+				resolve();
+				await navigation.complete;
+			});
+		});
+	});
+
 	function toggleTheme() {
 		const ks = (window as unknown as { KsTheme?: KsThemeApi }).KsTheme;
 		theme = ks ? ks.toggle() : theme === 'dark' ? 'light' : 'dark';
+		syncThemeColor();
 	}
 
 	const navLinks = [
@@ -47,7 +71,8 @@
 		{ href: '/tools', label: 'Tools' },
 		{ href: '/agents', label: 'Agents' },
 		{ href: '/protocols', label: 'Protocols' },
-		{ href: '/developers', label: 'Docs' }
+		{ href: '/rankings', label: 'Rankings' },
+		{ href: '/docs-api', label: 'API' }
 	];
 
 	const tabs = [
@@ -55,7 +80,26 @@
 		{ href: '/skills', label: 'Skills', icon: Sparkles },
 		{ href: '/mcps', label: 'Search', icon: Search, tabId: 'search' },
 		{ href: '/agents', label: 'Agents', icon: Bot },
-		{ href: '/developers', label: 'Docs', icon: BookOpen }
+		{ href: '/docs-api', label: 'API', icon: BookOpen }
+	];
+
+	const footerLinks = [
+		{ href: '/about', label: 'About' },
+		{ href: '/sources', label: 'Sources' },
+		{ href: '/stats', label: 'Stats' },
+		{ href: '/rankings', label: 'Rankings' },
+		{ href: '/frameworks', label: 'Frameworks' },
+		{ href: '/tools', label: 'Tools' },
+		{ href: '/protocols', label: 'Protocols' },
+		{ href: '/quests', label: 'Quests' },
+		{ href: '/payments', label: 'Payments' },
+		{ href: '/jobs', label: 'AI jobs' },
+		{ href: '/developers', label: 'Developers' },
+		{ href: '/docs-api', label: 'API docs' },
+		{ href: '/lab', label: 'Design system' },
+		{ href: '/submit', label: 'Submit' },
+		{ href: '/privacy', label: 'Privacy' },
+		{ href: '/terms', label: 'Terms' }
 	];
 
 	function isActive(href: string, tabId?: string): boolean {
@@ -70,7 +114,28 @@
 	<nav class="bm-nav">
 		<div class="bm-nav-inner">
 			<a class="bm-brand" href="/">
-				<span class="bm-brand-dot" aria-hidden="true"></span>
+				<!-- The mark: three ranked bars. Drawn from the tokens so it is the same
+				     ink as the page in either theme. -->
+				<svg
+					class="bm-brand-mark"
+					viewBox="0 0 32 32"
+					aria-hidden="true"
+					focusable="false"
+					fill="none"
+				>
+					<rect
+						x="2.5"
+						y="2.5"
+						width="27"
+						height="27"
+						rx="3.5"
+						stroke="var(--ks-border-bright)"
+						stroke-width="1.6"
+					/>
+					<rect x="8" y="19" width="4.5" height="6" rx="1" fill="var(--ks-text)" />
+					<rect x="14.75" y="14" width="4.5" height="11" rx="1" fill="var(--ks-text)" />
+					<rect x="21.5" y="7.5" width="4.5" height="17.5" rx="1" fill="var(--accent)" />
+				</svg>
 				BotMarket
 			</a>
 			<div class="bm-nav-links">
@@ -107,43 +172,26 @@
 	</main>
 
 	<footer class="bm-footer">
-		<div>
-			<a href="/about">About</a>
-			&nbsp;·&nbsp;
-			<a href="/sources">Sources</a>
-			&nbsp;·&nbsp;
-			<a href="/jobs">AI Jobs</a>
-			&nbsp;·&nbsp;
-			<a href="/tools">Tools</a>
-			&nbsp;·&nbsp;
-			<a href="/frameworks">Frameworks</a>
-			&nbsp;·&nbsp;
-			<a href="/rankings">Rankings</a>
-			&nbsp;·&nbsp;
-			<a href="/quests">Quests</a>
-			&nbsp;·&nbsp;
-			<a href="/payments">Payments</a>
-			&nbsp;·&nbsp;
-			<a href="/submit">Submit</a>
-			&nbsp;·&nbsp;
+		<div class="bm-footer-links">
+			{#each footerLinks as l (l.href)}
+				<a href={l.href}>{l.label}</a>
+			{/each}
 			<a href="/.well-known/agent-card.json" class="bm-mono">agent-card</a>
-			&nbsp;·&nbsp;
 			<a href="/.well-known/mcp/server-card.json" class="bm-mono">mcp-card</a>
-			&nbsp;·&nbsp;
 			<a href="/llms.txt" class="bm-mono">llms.txt</a>
 		</div>
-		<div style="margin-top: 8px;" class="bm-faint">
-			Data gathered from open public catalogs — mcp.so, the Official MCP Registry, GitHub, npm,
-			Hugging Face, Docker, x402 Bazaar and <a href="/sources">more</a>. Each record links to its
-			source.
-		</div>
-		<div style="margin-top: 4px;" class="bm-faint">
-			BotMarket · a non-profit directory by KOA Labs · {year} · free forever
-		</div>
-		<div style="margin-top: 4px;" class="bm-faint ceiba-network" bind:this={ceibaSlot}>
-			Network <a href="https://ceiba.to" rel="noopener">ceiba.to</a> ·
-			<a href="https://ceiba.to/#botmarket" rel="noopener">botmarket in the registry</a>
-		</div>
+		<p class="bm-faint foot-note">
+			Data gathered from open public catalogs: mcp.so, the Official MCP Registry, GitHub, npm,
+			Hugging Face, Docker and x402 Bazaar. Every record links to its source, and
+			<a href="/sources">the full list of catalogs we read</a> says how each one is gathered.
+		</p>
+		<p class="bm-faint foot-note">
+			BotMarket is a non-profit directory by KOA Labs. Free forever. {year}.
+		</p>
+		<p class="bm-faint foot-note">
+			On the <a href="https://ceiba.to" rel="noopener">ceiba.to</a> network:
+			<a href="https://ceiba.to/#botmarket" rel="noopener">botmarket in the registry</a>.
+		</p>
 	</footer>
 
 	<nav class="bm-tabbar" aria-label="Primary navigation">
@@ -166,7 +214,7 @@
 	{#if mobileSearchOpen}
 		<div class="bm-search-overlay" role="dialog" aria-modal="true" aria-label="Search">
 			<div class="bm-search-overlay-head">
-				<span class="bm-dim" style="font-size: 13px;">Search BotMarket</span>
+				<span class="bm-dim overlay-label">Search BotMarket</span>
 				<button
 					class="bm-theme-toggle"
 					onclick={() => (mobileSearchOpen = false)}
@@ -175,11 +223,7 @@
 					<X size={16} />
 				</button>
 			</div>
-			<SearchSuggest
-				variant="overlay"
-				autofocus
-				onClose={() => (mobileSearchOpen = false)}
-			/>
+			<SearchSuggest variant="overlay" autofocus onClose={() => (mobileSearchOpen = false)} />
 		</div>
 	{/if}
 </div>
@@ -187,12 +231,26 @@
 <style>
 	/* Global search in the header — desktop only; mobile uses the tab-bar overlay. */
 	.bm-nav-search {
-		width: 240px;
+		width: 220px;
 	}
-	@media (max-width: 1150px) {
+	@media (max-width: 1240px) {
 		.bm-nav-search {
 			display: none;
 		}
+	}
+	/* Below 1000 px the section row would wrap the header; the tab bar covers it. */
+	@media (max-width: 1000px) {
+		:global(.bm-nav-links) {
+			display: none;
+		}
+	}
+
+	.foot-note {
+		margin: 8px auto 0;
+		max-width: 76ch;
+	}
+	.overlay-label {
+		font-size: 13px;
 	}
 
 	/* Mobile search sheet — sits above the tab bar (z-index 50). */

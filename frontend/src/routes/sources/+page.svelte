@@ -1,4 +1,6 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import StateBox from '$lib/components/StateBox.svelte';
 	import { onMount } from 'svelte';
 	import { api, type SourceCatalog } from '$lib/api';
 
@@ -29,26 +31,26 @@
 </script>
 
 <svelte:head>
-	<title>Sources — BotMarket</title>
+	<title>Sources | BotMarket</title>
 	<meta
 		name="description"
 		content="The public catalogs BotMarket gathers from. Every record credits and links back to its source."
 	/>
 </svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">Sources</h1>
+<header class="bm-hero">
+	<h1 class="bm-hero-title">Sources</h1>
 	<p class="bm-dim" style="max-width: 720px;">
 		BotMarket does not own the data it shows. It is a non-profit directory by
 		<a href="https://koalabs.ai">KOA Labs</a> that gathers what public catalogs already publish,
 		so anyone can compare AI agents, MCP servers, skills and paid APIs in one place.
 	</p>
-</section>
+</header>
 
 <div class="bm-stack-3" style="max-width: 720px;">
 	<p>
 		Credit belongs to the people and projects who built these catalogs, and to the authors of every
-		record. That is why each record on BotMarket shows where it came from and links back to it —
+		record. That is why each record on BotMarket shows where it came from and links back to it:
 		to the record's own page on that catalog when there is one. When a record appears in several
 		catalogs, all of them are credited.
 	</p>
@@ -68,7 +70,7 @@
 </section>
 
 {#if loading}
-	<p class="bm-faint">Loading…</p>
+	<StateBox kind="loading" what="sources" />
 {:else if failed}
 	<div class="bm-card"><p>Could not load the list of sources. Try again in a minute.</p></div>
 {:else}

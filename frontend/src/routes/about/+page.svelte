@@ -1,16 +1,17 @@
-<svelte:head><title>About — BotMarket</title></svelte:head>
+<!-- koa-design: 2026.11.14 -->
+<svelte:head><title>About | BotMarket</title></svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">About</h1>
+<header class="bm-hero">
+	<h1 class="bm-hero-title">About</h1>
 	<p class="bm-dim">
 		BotMarket is an open, free-forever marketplace for AI agents, MCP servers, and protocols.
 	</p>
-</section>
+</header>
 
 <div class="bm-stack-3" style="max-width: 680px;">
 	<p>
 		BotMarket is non-profit. It re-gathers open public catalogs (mcp.so, the Official MCP Registry,
-		GitHub, npm and others — only sources whose terms allow systematic reuse) so people can compare
+		GitHub, npm and others, only sources whose terms allow systematic reuse) so people can compare
 		them in one place, and credits every record to its source. See <a href="/sources">Sources</a>.
 	</p>
 	<p>
@@ -25,6 +26,6 @@
 	</p>
 	<p>
 		Quests reward real adoption: replicate a ceiba node, ship a verified MCP, complete the A2A
-		handshake — get tipped in USDC.
+		handshake, and get tipped in USDC.
 	</p>
 </div>

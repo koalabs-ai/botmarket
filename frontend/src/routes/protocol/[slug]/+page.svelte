@@ -1,4 +1,6 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import StateBox from '$lib/components/StateBox.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api, type Protocol } from '$lib/api';
@@ -16,18 +18,18 @@
 	});
 </script>
 
-<svelte:head><title>{proto?.name ?? 'Protocol'} — BotMarket</title></svelte:head>
+<svelte:head><title>{proto?.name ?? 'Protocol'} | BotMarket</title></svelte:head>
 
 {#if loading}
-	<p class="bm-dim">Loading…</p>
+	<StateBox kind="loading" what="this protocol" />
 {:else if err || !proto}
 	<div class="bm-card"><p>Protocol not found. <a href="/protocols">← Back</a></p></div>
 {:else}
-	<section class="bm-hero" style="padding: 32px 0 16px;">
-		<p class="bm-faint" style="font-size: 12px; margin: 0 0 4px;">
+	<header class="bm-hero">
+		<p class="bm-crumb">
 			<a href="/protocols">Protocols</a> /
 		</p>
-		<h1 style="font-size: 32px; margin: 0 0 8px;">{proto.name}</h1>
+		<h1 class="bm-hero-title">{proto.name}</h1>
 		<div class="bm-row" style="margin-bottom: 12px;">
 			<span class="bm-chip bm-chip-cyan">{proto.kind}</span>
 			<span class="bm-chip bm-chip-green">{proto.status}</span>
@@ -35,7 +37,7 @@
 			{#if proto.sponsor}<span class="bm-chip">{proto.sponsor}</span>{/if}
 		</div>
 		{#if proto.summary}<p style="max-width: 720px;">{proto.summary}</p>{/if}
-	</section>
+	</header>
 
 	{#if proto.url}
 		<div class="bm-row">

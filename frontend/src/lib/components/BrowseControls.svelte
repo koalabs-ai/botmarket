@@ -103,7 +103,7 @@
 	.browse {
 		display: grid;
 		grid-template-columns: 1fr 1fr;
-		gap: 10px;
+		gap: 8px;
 		margin: 12px 0;
 		align-items: end;
 	}
@@ -118,7 +118,7 @@
 	select {
 		width: 100%;
 		min-height: 44px;
-		padding: 8px 10px;
+		padding: 8px 8px;
 		background: var(--ks-card);
 		color: var(--ks-text);
 		border: 1px solid var(--ks-border);

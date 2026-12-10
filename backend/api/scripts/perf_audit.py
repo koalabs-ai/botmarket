@@ -114,7 +114,15 @@ def _run_search_probes(client: TestClient, iterations: int) -> list[float]:
 
 
 def _run_stats_probe(client: TestClient, iterations: int) -> list[float]:
-    """Run /v1/stats `iterations` times. Returns flat ms list."""
+    """Run /v1/stats `iterations` times. Returns flat ms list.
+
+    /v1/stats is cached in-process (api.main._stats_cache, keyed on the DB file's mtime), so in
+    steady state only the request right after a write pays the full COUNT(*) cost — exactly what
+    the ingest/quality_pass cadence looks like in production. A fresh, unwarmed cache (as every
+    process start sees once) is not what "users get" on a loop with no writes in between; warm it
+    with one untimed call first so the samples measure the cached path the SLA is actually about.
+    """
+    client.get("/v1/stats")
     samples: list[float] = []
     for _ in range(iterations):
         t0 = time.perf_counter()

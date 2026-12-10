@@ -1,4 +1,7 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import DetailStats from '$lib/components/DetailStats.svelte';
+	import StateBox from '$lib/components/StateBox.svelte';
 	import Sources from '$lib/components/Sources.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
@@ -17,18 +20,20 @@
 	});
 </script>
 
-<svelte:head><title>{agent?.name ?? 'Agent'} — BotMarket</title></svelte:head>
+<svelte:head><title>{agent?.name ?? 'Agent'} | BotMarket</title></svelte:head>
 
 {#if loading}
-	<p class="bm-dim">Loading…</p>
+	<StateBox kind="loading" what="this agent" />
 {:else if err || !agent}
-	<div class="bm-card"><p>Agent not found. <a href="/agents">← Back</a></p></div>
+	<StateBox kind="empty" what="agent with that name">
+		<a href="/agents">Browse all agents</a>.
+	</StateBox>
 {:else}
-	<section class="bm-hero" style="padding: 32px 0 16px;">
-		<p class="bm-faint" style="font-size: 12px; margin: 0 0 4px;">
+	<header class="bm-hero">
+		<p class="bm-crumb">
 			<a href="/agents">Agents</a> /
 		</p>
-		<h1 style="font-size: 32px; margin: 0 0 8px;">{agent.name}</h1>
+		<h1 class="bm-hero-title">{agent.name}</h1>
 		<div class="bm-row" style="margin-bottom: 12px;">
 			{#if agent.category}<span class="bm-chip">{agent.category}</span>{/if}
 			{#if agent.protocol}<span class="bm-chip bm-chip-purple">{agent.protocol}</span>{/if}
@@ -40,7 +45,19 @@
 			</span>
 		</div>
 		{#if agent.description}<p style="max-width: 720px;">{agent.description}</p>{/if}
-	</section>
+	</header>
+
+	<DetailStats
+		label="Figures we hold for this agent"
+		stats={[
+			{ label: 'Answers now', value: agent.health_ok ? 'yes' : 'no' },
+			{ label: 'Latency', value: agent.health_latency_ms ?? null, note: 'last probe, ms' },
+			{ label: 'Protocol', value: agent.protocol ?? null },
+			{ label: 'Verified', value: agent.is_verified ? 'yes' : 'no' },
+			{ label: 'Stars', value: agent.stars ?? null },
+			{ label: 'Licence', value: agent.license ?? null }
+		]}
+	/>
 
 	{#if agent.url}
 		<div class="bm-row">

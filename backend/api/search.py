@@ -101,8 +101,18 @@ def search_ids(
     alias: str = "t",
     from_sql: Optional[str] = None,
     order: Optional[str] = None,
+    need_total: bool = True,
 ) -> tuple[list[int], int]:
-    """(ids in order, total). `where` uses `alias`. `order` overrides relevance (an explicit sort)."""
+    """(ids in order, total). `where` uses `alias`. `order` overrides relevance (an explicit sort).
+
+    `need_total=False` skips the exact `COUNT(*)` (expensive for a broad term like "ai", which
+    matches a large share of a 250k-row table: the count scan costs about as much as the ranked
+    SELECT itself). Callers that don't surface the total (e.g. /v1/search) should pass it. The
+    returned `total` is then always just a 0/1 "did anything match" flag — never a real count,
+    and never `len(ids)` either, so a future caller can't mistake it for page size or a real
+    total. It's cheap to get: 1 whenever the page itself has rows, otherwise a LIMIT 1 existence
+    check — still enough to drive the AND/OR fallback below correctly.
+    """
     table = KINDS[kind][0]
     source = from_sql or f"{table} {alias}"
 
@@ -110,7 +120,6 @@ def search_ids(
         from_sql_, clause, match_params = _match(db, kind, q, alias, source, mode)
         conds = " AND ".join([*where, clause])
         all_params = [*params, *match_params]
-        total = db.execute(f"SELECT COUNT(*) FROM {from_sql_} WHERE {conds}", all_params).fetchone()[0]
         if order:
             order_sql, order_params = order, []
         else:
@@ -119,7 +128,15 @@ def search_ids(
             f"SELECT {alias}.id FROM {from_sql_} WHERE {conds} ORDER BY {order_sql} LIMIT ? OFFSET ?",
             [*all_params, *order_params, limit, offset],
         ).fetchall()
-        return [r[0] for r in rows], total
+        ids = [r[0] for r in rows]
+        if need_total:
+            total = db.execute(f"SELECT COUNT(*) FROM {from_sql_} WHERE {conds}", all_params).fetchone()[0]
+        elif ids:
+            total = 1
+        else:
+            exists = db.execute(f"SELECT 1 FROM {from_sql_} WHERE {conds} LIMIT 1", all_params).fetchone()
+            total = 1 if exists else 0
+        return ids, total
 
     ids, total = run("AND")
     # "postgres vector memory" with no row holding all three still deserves an answer.

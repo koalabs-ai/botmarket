@@ -13,8 +13,12 @@ DB_PATH = os.getenv(
 
 
 def get_db() -> sqlite3.Connection:
-    """Open a SQLite connection with row_factory + WAL mode."""
-    db = sqlite3.connect(DB_PATH)
+    """Open a SQLite connection with row_factory + WAL + busy_timeout.
+
+    WAL alone is not enough: without busy_timeout a concurrent writer
+    (ingest job vs health probe) raises 'database is locked' immediately
+    (GlitchTip auto-ine#AUTO-INE-M, 23-nov-2026)."""
+    db = sqlite3.connect(DB_PATH, timeout=30)  # busy_timeout: wait up to 30 s for the write lock
     db.row_factory = sqlite3.Row
     db.execute("PRAGMA journal_mode=WAL")
     db.execute("PRAGMA foreign_keys=ON")

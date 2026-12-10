@@ -1,4 +1,8 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import { ago } from '$lib/market';
+	import DetailStats from '$lib/components/DetailStats.svelte';
+	import StateBox from '$lib/components/StateBox.svelte';
 	import Sources from '$lib/components/Sources.svelte';
 	import CopyCommand from '$lib/components/CopyCommand.svelte';
 	import { onMount } from 'svelte';
@@ -69,23 +73,22 @@
 <!-- canonical, Open Graph and JSON-LD are injected server-side by serve-spa.py (api/spa_head.py),
      so crawlers without JS see them; only the title/description are kept in sync client-side. -->
 <svelte:head>
-	<title>{skill?.name ?? 'Skill'} — BotMarket</title>
+	<title>{skill?.name ?? 'Skill'} | BotMarket</title>
 	{#if skill}<meta name="description" content={description} />{/if}
 </svelte:head>
 
 {#if loading}
-	<p class="bm-dim">Loading…</p>
+	<StateBox kind="loading" what="this skill" />
 {:else if err || !skill}
-	<div class="bm-card">
-		<p>Skill not found.</p>
-		<p><a href="/skills">← Back to skills</a></p>
-	</div>
+	<StateBox kind="empty" what="skill with that name">
+		<a href="/skills">Browse all skills</a>.
+	</StateBox>
 {:else}
-	<section class="bm-hero" style="padding: 32px 0 16px;">
-		<p class="bm-faint" style="font-size: 12px; margin: 0 0 4px;">
+	<header class="bm-hero">
+		<p class="bm-crumb">
 			<a href="/skills">Skills</a> /
 		</p>
-		<h1 style="font-size: 32px; margin: 0 0 8px; overflow-wrap: anywhere;">{skill.name}</h1>
+		<h1 class="bm-hero-title">{skill.name}</h1>
 		<div class="bm-row" style="margin-bottom: 12px;">
 			<span class="bm-chip bm-chip-purple">free</span>
 			{#if skill.source}<span class="bm-chip">{skill.source}</span>{/if}
@@ -97,7 +100,23 @@
 		{#if skill.description}
 			<p style="max-width: 720px;">{skill.description}</p>
 		{/if}
-	</section>
+	</header>
+
+	<DetailStats
+		label="Figures we hold for this skill"
+		stats={[
+			{
+				label: 'Stars',
+				value: skill.stars ?? null,
+				note: skill.stars_scope === 'repo-shared' ? 'of the parent repository' : null
+			},
+			{ label: 'Install', value: skill.install.kind ?? null },
+			{ label: 'Catalog', value: skill.source ?? null },
+			{ label: 'Agent', value: skill.agent_name ?? skill.agent_slug ?? null },
+			{ label: 'Tags', value: parseTags(skill.tags).length || null },
+			{ label: 'Added', value: skill.created_at ? ago(skill.created_at) : null }
+		]}
+	/>
 
 	<section class="bm-section-h"><h2>Install</h2></section>
 	{#if skill.install.command}

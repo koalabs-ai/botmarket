@@ -29,9 +29,10 @@ SORTS: dict[str, dict[str, str]] = {
         "name": "t.name, t.id",
     },
     "agents": {
-        "featured": "is_featured DESC, name, id",
-        "recent": _RECENT.format(p=""),
-        "name": "name, id",
+        # "Agents you can call" (protocol='a2a') default: up first, then featured.
+        "featured": "t.health_ok DESC, t.is_featured DESC, t.name, t.id",
+        "recent": _RECENT.format(p="t."),
+        "name": "t.name, t.id",
     },
     "skills": {
         "popular": "COALESCE(s.rank_stars, s.stars, 0) DESC, s.name, s.id",
@@ -128,10 +129,17 @@ def set_page_headers(response: Any, total: int, offset: int, returned: int) -> N
         response.headers["X-Next-Offset"] = str(next_offset)
 
 
-def facets(db: Any, kind: str, limit: int = 12) -> dict[str, Any]:
-    """Language and licence values that exist for `kind`, with counts, biggest first."""
+def facets(db: Any, kind: str, limit: int = 12, protocol: str | None = None) -> dict[str, Any]:
+    """Language and licence values that exist for `kind`, with counts, biggest first.
+
+    For agents, `protocol` ('a2a' callable / 'web' projects) scopes every count to
+    that /agents view, and `categories` is added so the chips match the list."""
     table = FACET_TABLES[kind]
     active = {"skills": "listed=1", "mcps": "status='active' AND listed=1"}.get(kind, "status='active'")
+    params: tuple = ()
+    if kind == "agents" and protocol:
+        active += " AND protocol = ?"
+        params = (protocol,)
     out: dict[str, Any] = {}
     for key, col in (("languages", "language"), ("licenses", "license")):
         rows = db.execute(
@@ -139,9 +147,17 @@ def facets(db: Any, kind: str, limit: int = 12) -> dict[str, Any]:
             f"SELECT MIN({col}) AS value, COUNT(*) AS count FROM {table} "
             f"WHERE {active} AND {col} IS NOT NULL AND {col} != '' "
             f"GROUP BY {col} COLLATE NOCASE ORDER BY count DESC, value LIMIT ?",
-            (limit,),
+            (*params, limit),
         ).fetchall()
         out[key] = [{"value": r["value"], "count": r["count"]} for r in rows]
+    if kind == "agents":
+        rows = db.execute(
+            f"SELECT category AS value, COUNT(*) AS count FROM agents WHERE {active} "
+            "AND category IS NOT NULL AND category != '' "
+            "GROUP BY category ORDER BY count DESC, value LIMIT ?",
+            (*params, limit),
+        ).fetchall()
+        out["categories"] = [{"value": r["value"], "count": r["count"]} for r in rows]
     if kind == "skills":
         # Only agents that own skills: most skills come from public catalogs, not an agent.
         rows = db.execute(

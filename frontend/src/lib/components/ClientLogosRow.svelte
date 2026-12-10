@@ -32,7 +32,7 @@
 		align-items: center;
 		gap: 8px;
 		flex-wrap: wrap;
-		padding: 14px 16px;
+		padding: 16px 16px;
 		background: var(--bg-elev);
 		border: 1px solid var(--border);
 		border-radius: 8px;
@@ -40,21 +40,19 @@
 	}
 	.label {
 		font-size: 11px;
-		font-weight: 600;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
+		font-weight: 550;
 		color: var(--text-faint);
 		margin-right: 4px;
 	}
 	.chip {
 		font-size: 13px;
-		padding: 4px 10px;
+		padding: 4px 8px;
 		border-radius: 6px;
 		background: var(--bg-card);
 		border: 1px solid var(--border);
 		color: var(--text-dim);
 		text-decoration: none;
-		transition: all 0.15s;
+		transition: border-color var(--motion-short) var(--ease-standard), color var(--motion-short) var(--ease-standard);
 		white-space: nowrap;
 	}
 	.chip:hover {

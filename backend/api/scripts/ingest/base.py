@@ -208,32 +208,74 @@ def utc_now() -> str:
 # fetch_json
 # ---------------------------------------------------------------------------
 
+def _retry_after_seconds(value: str | None) -> float | None:
+    """Seconds to wait from a Retry-After header: delta-seconds, or an
+    HTTP-date (RFC 7231 §7.1.3). None if missing or unparseable."""
+    if not value:
+        return None
+    value = value.strip()
+    try:
+        return max(0.0, float(value))
+    except ValueError:
+        pass
+    try:
+        from email.utils import parsedate_to_datetime
+        dt = parsedate_to_datetime(value)
+        if dt is None:
+            return None
+        if dt.tzinfo is None:
+            dt = dt.replace(tzinfo=timezone.utc)
+        return max(0.0, (dt - datetime.now(timezone.utc)).total_seconds())
+    except (TypeError, ValueError):
+        return None
+
+
 def fetch_json(
     url: str,
     *,
     retries: int = 2,
     timeout: float = 15,
     headers: dict[str, str] | None = None,
+    max_429_retries: int = 5,
+    max_retry_after: float = 60.0,
+    sleep: Callable[[float], None] = time.sleep,
 ) -> Any:
     """GET `url` and return parsed JSON. `retries` extra attempts with
-    exponential backoff (0.5s, 1s, 2s...). Raises on total failure."""
+    exponential backoff (0.5s, 1s, 2s...) on network/5xx errors. A 429
+    response gets its own bounded budget (`max_429_retries`, separate from
+    `retries`): it waits for the server's Retry-After header — capped at
+    `max_retry_after`s, or an exponential fallback when the header is
+    missing — instead of giving up or burning a network-error attempt.
+    Raises on total failure."""
     hdrs = {"User-Agent": UA, "Accept": "application/json"}
     if headers:
         hdrs.update(headers)
     last_exc: Exception | None = None
+    retries_429 = 0
     for attempt in range(1 + retries):
         try:
             with httpx.Client(
                 timeout=httpx.Timeout(timeout), follow_redirects=True
             ) as client:
-                resp = client.get(url, headers=hdrs)
+                while True:
+                    resp = client.get(url, headers=hdrs)
+                    if resp.status_code != 429 or retries_429 >= max_429_retries:
+                        break
+                    retries_429 += 1
+                    delay = _retry_after_seconds(resp.headers.get("Retry-After"))
+                    if delay is None:
+                        delay = 0.5 * (2 ** retries_429)
+                    sleep(min(delay, max_retry_after))
                 resp.raise_for_status()
                 return resp.json()
         except Exception as exc:  # httpx errors, JSON decode errors
             last_exc = exc
             if attempt < retries:
-                time.sleep(0.5 * (2 ** attempt))
-    raise RuntimeError(f"fetch_json failed after {1 + retries} attempts: {url}: {last_exc}")
+                sleep(0.5 * (2 ** attempt))
+    raise RuntimeError(
+        f"fetch_json failed after {1 + retries} attempts "
+        f"(+{retries_429} 429 waits): {url}: {last_exc}"
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -262,13 +304,16 @@ _OWNER_REFRESH = {"name", "description", "url"}
 FRESHNESS_FIELDS = {"license", "language", "forks", "downloads_weekly", "pushed_at", "is_open"}
 PRIMARY_SOURCES = {"github", "npm"}
 
-# ADD COLUMN spec for FRESHNESS_FIELDS (+ "stars" already present everywhere
-# it matters) — pass to ``ensure_columns`` for each catalog table that should
-# carry popularity/openness data (mcp_servers, agents, tools, skills,
-# frameworks). Idempotent, like every other ensure_columns call.
+# ADD COLUMN spec for FRESHNESS_FIELDS (+ "stars", missing on `agents` —
+# map_repo() always fills it, but upsert_item() silently drops any item key
+# that isn't an actual column, so it never landed there) — pass to
+# ``ensure_columns`` for each catalog table that should carry
+# popularity/openness data (mcp_servers, agents, tools, skills, frameworks).
+# Idempotent, like every other ensure_columns call.
 CATALOG_FRESHNESS_COLUMNS = {
     "license": "TEXT", "language": "TEXT", "forks": "INTEGER",
     "downloads_weekly": "INTEGER", "pushed_at": "TEXT", "is_open": "INTEGER",
+    "stars": "INTEGER DEFAULT 0",
 }
 
 

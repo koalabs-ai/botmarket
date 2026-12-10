@@ -12,8 +12,10 @@ from __future__ import annotations
 import os
 import re
 import time
+from concurrent.futures import ThreadPoolExecutor
 from collections import Counter
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 from xml.sax.saxutils import escape
 
@@ -25,10 +27,14 @@ from slowapi.errors import RateLimitExceeded
 
 from . import access_log
 from .scripts import traffic_rollup
+from . import db as db_module
 from .db import get_db
 from .mcp_server import TOOLS as MCP_TOOLS, router as mcp_router
 from .rate_limit import limiter
-from . import catalog, quality, registry_pr, skill_install
+from .client_ip import client_ip as real_client_ip
+from . import catalog, quality, registry_pr, skill_install, submission_review
+from . import export as export_mod
+from . import client_ip as client_ip_mod
 from . import search as catalog_search
 from . import health as health_mod
 from .sources import REMOVED_SOURCES, catalog as sources_catalog, with_attribution
@@ -92,6 +98,8 @@ async def add_headers(request: Request, call_next):
 
 # Mount MCP router under /mcp.
 app.include_router(mcp_router, prefix="/mcp", tags=["mcp"])
+from .review_page import router as review_router  # noqa: E402
+app.include_router(review_router)
 
 
 # ---------- Stats ----------
@@ -100,7 +108,8 @@ app.include_router(mcp_router, prefix="/mcp", tags=["mcp"])
 MCP_LIST_SELECT = (
     "SELECT id, slug, name, description, url, github_url, category, "
     "pricing_model, tags, install_command, install_kind, install_needs, stars_scope, repo_status, author, stars, "
-    "source, sources, status, created_at, language, license, is_open, pushed_at "
+    "source, sources, status, created_at, ingested_at, language, license, is_open, pushed_at, "
+    "forks, downloads_weekly "
     "FROM mcp_servers WHERE id IN "
 )
 
@@ -109,52 +118,90 @@ def present_mcps(rows) -> list:
     return [quality.present_mcp(d) for d in with_attribution(rows)]
 
 
+def _compute_stats(db) -> dict:
+    out = {
+        "agents": int(
+            db.execute("SELECT COUNT(*) FROM agents WHERE status='active'").fetchone()[0]
+        ),
+        # What a visitor can browse. *_indexed also counts the rows we hide by default
+        # (duplicates, listings with no link to the project): see api/quality.py.
+        "mcps": int(
+            db.execute("SELECT COUNT(*) FROM mcp_servers WHERE status='active' AND listed=1").fetchone()[0]
+        ),
+        "mcps_indexed": int(
+            db.execute("SELECT COUNT(*) FROM mcp_servers WHERE status='active'").fetchone()[0]
+        ),
+        "mcps_installable": int(
+            db.execute(
+                "SELECT COUNT(*) FROM mcp_servers WHERE status='active' AND listed=1 "
+                "AND install_kind IS NOT NULL AND install_kind != 'source'"
+            ).fetchone()[0]
+        ),
+        "tools": int(
+            db.execute("SELECT COUNT(*) FROM tools WHERE status='active'").fetchone()[0]
+        ),
+        "frameworks": int(db.execute("SELECT COUNT(*) FROM frameworks").fetchone()[0]),
+        "protocols": int(db.execute("SELECT COUNT(*) FROM protocols").fetchone()[0]),
+        "skills": int(db.execute("SELECT COUNT(*) FROM skills WHERE listed=1").fetchone()[0]),
+        "skills_indexed": int(db.execute("SELECT COUNT(*) FROM skills").fetchone()[0]),
+        "x402_services": int(
+            db.execute(
+                "SELECT COUNT(*) FROM x402_services WHERE status='active'"
+            ).fetchone()[0]
+        ),
+    }
+    # Quests count (table may not exist yet pre-Phase 5).
+    try:
+        out["quests"] = int(
+            db.execute("SELECT COUNT(*) FROM quests WHERE status='active'").fetchone()[0]
+        )
+    except Exception:
+        out["quests"] = 0
+    return out
+
+
+# /v1/stats runs ~10 COUNT(*) over the full catalog (255k+ mcp_servers rows post 15-nov swap),
+# which made it ~620ms on every call. The counts only move on ingest/quality_pass writes, so we
+# prefer invalidating on the DB file's own mtime: every request opens and closes its own
+# short-lived connection (api/db.py's get_db()), and in WAL mode the last connection to close
+# checkpoints and touches the main file's mtime, making a write visible here without us polling
+# row counts. But that checkpoint-on-last-close is NOT guaranteed under concurrent traffic — if
+# another connection is open at the moment a writer closes, no checkpoint happens, and the
+# default wal_autocheckpoint threshold (1000 pages) means a small write may not force one either.
+# So mtime alone could leave stats stale indefinitely. A TTL is the backstop: it forces a refresh
+# at most _STATS_CACHE_TTL_S after the last compute even if mtime never moved, while still letting
+# a real mtime change (the common case) invalidate sooner. (PRAGMA data_version looked like the
+# obvious choice, but measured wrong: a brand-new connection's first read of it does not reflect
+# commits made by other short-lived connections since — it only tracks changes *that same
+# connection* observes afterwards — which is exactly our per-request pattern, so it would never
+# invalidate here.)
+_STATS_CACHE_TTL_S = 5.0
+# Keyed on DB_PATH since tests/perf_audit point different processes at different db files.
+_stats_cache: dict[str, tuple[Optional[int], float, dict]] = {}
+
+
 @app.get("/v1/stats")
 @limiter.limit("60/minute")
 async def v1_stats(request: Request):
+    db_path = db_module.DB_PATH
+    try:
+        mtime_ns = os.stat(db_path).st_mtime_ns
+    except OSError:
+        mtime_ns = None
+    now = time.monotonic()
+    cached = _stats_cache.get(db_path)
+    if cached is not None:
+        cached_mtime, cached_at, cached_value = cached
+        if cached_mtime == mtime_ns and now - cached_at < _STATS_CACHE_TTL_S:
+            return cached_value
     db = get_db()
     try:
-        out = {
-            "agents": int(
-                db.execute("SELECT COUNT(*) FROM agents WHERE status='active'").fetchone()[0]
-            ),
-            # What a visitor can browse. *_indexed also counts the rows we hide by default
-            # (duplicates, listings with no link to the project): see api/quality.py.
-            "mcps": int(
-                db.execute("SELECT COUNT(*) FROM mcp_servers WHERE status='active' AND listed=1").fetchone()[0]
-            ),
-            "mcps_indexed": int(
-                db.execute("SELECT COUNT(*) FROM mcp_servers WHERE status='active'").fetchone()[0]
-            ),
-            "mcps_installable": int(
-                db.execute(
-                    "SELECT COUNT(*) FROM mcp_servers WHERE status='active' AND listed=1 "
-                    "AND install_kind IS NOT NULL AND install_kind != 'source'"
-                ).fetchone()[0]
-            ),
-            "tools": int(
-                db.execute("SELECT COUNT(*) FROM tools WHERE status='active'").fetchone()[0]
-            ),
-            "frameworks": int(db.execute("SELECT COUNT(*) FROM frameworks").fetchone()[0]),
-            "protocols": int(db.execute("SELECT COUNT(*) FROM protocols").fetchone()[0]),
-            "skills": int(db.execute("SELECT COUNT(*) FROM skills WHERE listed=1").fetchone()[0]),
-            "skills_indexed": int(db.execute("SELECT COUNT(*) FROM skills").fetchone()[0]),
-            "x402_services": int(
-                db.execute(
-                    "SELECT COUNT(*) FROM x402_services WHERE status='active'"
-                ).fetchone()[0]
-            ),
-        }
-        # Quests count (table may not exist yet pre-Phase 5).
-        try:
-            out["quests"] = int(
-                db.execute("SELECT COUNT(*) FROM quests WHERE status='active'").fetchone()[0]
-            )
-        except Exception:
-            out["quests"] = 0
-        return out
+        out = _compute_stats(db)
     finally:
         db.close()
+    _stats_cache.clear()  # only the current DB path is ever worth keeping
+    _stats_cache[db_path] = (mtime_ns, now, out)
+    return out
 
 
 @app.get("/v1/stats/traffic", tags=["health"], summary="Public traffic aggregates (daily rollup)")
@@ -372,6 +419,7 @@ async def v1_agents(
     q: Optional[str] = None,
     category: Optional[str] = None,
     health: Optional[str] = None,
+    protocol: Optional[str] = Query(default=None, pattern="^(a2a|web)$"),
     pricing: Optional[str] = None,
     tag: Optional[str] = None,
     language: Optional[str] = None,
@@ -387,24 +435,29 @@ async def v1_agents(
     try:
         where, params = ["status='active'"], []
         if category:
-            where.append("category = ?")
+            where.append("t.category = ?")
             params.append(category)
         if health in ("up", "down"):
-            where.append("health_ok = ?")
+            where.append("t.health_ok = ?")
             params.append(1 if health == "up" else 0)
+        if protocol:
+            where.append("t.protocol = ?")
+            params.append(protocol)
         if pricing:
-            where.append("pricing_model = ?")
+            where.append("t.pricing_model = ?")
             params.append(pricing)
         if tag:
-            where.append("',' || COALESCE(tags, '') || ',' LIKE ?")
+            where.append("',' || COALESCE(t.tags, '') || ',' LIKE ?")
             params.append(f"%,{tag.strip().lower()},%")
         catalog.add_filters(
-            where, params, language=language, license=license, is_open=is_open, updated_days=updated_days
+            where, params, language=language, license=license, is_open=is_open, updated_days=updated_days,
+            prefix="t.",
         )
         select = (
             "SELECT id, slug, name, description, url, icon_url, category, protocol, "
             "pricing_model, tags, skills_count, health_ok, health_latency_ms, health_checked_at, "
-            "is_verified, is_featured, source, sources, language, license, is_open, pushed_at "
+            "is_verified, is_featured, source, sources, language, license, is_open, pushed_at, "
+            "stars, forks "
             "FROM agents WHERE id IN "
         )
         order = catalog.order_by("agents", sort, "featured")
@@ -414,14 +467,63 @@ async def v1_agents(
             )
         else:
             clause = " AND ".join(where)
-            total = db.execute("SELECT COUNT(*) FROM agents WHERE " + clause, params).fetchone()[0]
+            total = db.execute("SELECT COUNT(*) FROM agents t WHERE " + clause, params).fetchone()[0]
             ids = [r[0] for r in db.execute(
-                "SELECT id FROM agents WHERE " + clause + " ORDER BY " + order + " LIMIT ? OFFSET ?",
+                "SELECT t.id FROM agents t WHERE " + clause + " ORDER BY " + order + " LIMIT ? OFFSET ?",
                 [*params, limit, offset],
             )]
         rows = catalog_search.fetch_in_order(db, select, ids)
         catalog.set_page_headers(response, total, offset, len(rows))
         return with_attribution(rows)
+    finally:
+        db.close()
+
+
+@app.get("/v1/agents/health-history")
+@limiter.limit("100/minute")
+async def v1_agents_health_history(
+    request: Request,
+    slugs: str = Query(description="comma-separated agent slugs, at most 80"),
+    days: int = Query(default=7, ge=1, le=90),
+):
+    """Recorded daily uptime per agent, newest day first.
+
+    This reads `agent_health_daily`, which is written by the probe roll-up — so it
+    is history that was actually measured, never interpolated. The days returned are
+    the most recent days THAT HAVE ROWS, which is not necessarily the last `days`
+    calendar days: when probing has a gap the gap is simply absent, and the caller
+    labels the range from the `day` values it gets back. `through` is the newest day
+    present across the agents asked for, or null when none of them has any history.
+    """
+    wanted = [s for s in (p.strip() for p in slugs.split(",")) if s][:80]
+    if not wanted:
+        raise HTTPException(status_code=422, detail="slugs is required")
+    db = get_db()
+    try:
+        placeholders = ",".join("?" * len(wanted))
+        rows = db.execute(
+            "SELECT agent_slug, day, probes, ok, avg_latency_ms FROM agent_health_daily "
+            f"WHERE agent_slug IN ({placeholders}) ORDER BY agent_slug, day DESC",
+            wanted,
+        ).fetchall()
+        history: dict[str, list[dict[str, Any]]] = {}
+        for r in rows:
+            bucket = history.setdefault(r["agent_slug"], [])
+            if len(bucket) >= days:
+                continue
+            probes = int(r["probes"] or 0)
+            ok = int(r["ok"] or 0)
+            bucket.append({
+                "day": r["day"],
+                "probes": probes,
+                "ok": ok,
+                # None, not 0: "we ran no probe" and "every probe failed" are
+                # different facts and the chart has to be able to tell them apart.
+                "uptime": round(ok / probes, 4) if probes else None,
+                "avg_latency_ms": r["avg_latency_ms"],
+            })
+        through = max((b[0]["day"] for b in history.values() if b), default=None)
+        return {"days": days, "through": through, "history": history}
     finally:
         db.close()
 
@@ -677,10 +779,11 @@ async def v1_tags(
 async def v1_facets(
     request: Request,
     kind: str = Query(default="mcps", pattern="^(mcps|agents|skills)$"),
+    protocol: Optional[str] = Query(default=None, pattern="^(a2a|web)$"),
 ):
     db = get_db()
     try:
-        return catalog.facets(db, kind)
+        return catalog.facets(db, kind, protocol=protocol)
     finally:
         db.close()
 
@@ -743,6 +846,7 @@ async def v1_skills(
     response: Response,
     q: Optional[str] = None,
     agent: Optional[str] = None,
+    pricing: Optional[str] = None,
     language: Optional[str] = None,
     license: Optional[str] = None,
     is_open: Optional[bool] = Query(default=None, alias="open"),
@@ -754,6 +858,8 @@ async def v1_skills(
 ):
     """Agent skills — flat list joined with the owning agent.
 
+    `pricing=free|paid|freemium|unknown` filters like /v1/mcps; a skill with no
+    stored pricing_model counts as `free` (every skill is free today).
     Pagination: X-Total-Count and, while more rows exist, X-Next-Offset.
     Detail and install instructions: GET /v1/skill/{slug} and
     GET /v1/skill/{slug}/preview (see api/skill_install.py).
@@ -767,6 +873,9 @@ async def v1_skills(
         if agent:
             where.append("a.slug = ?")
             params.append(agent)
+        if pricing:
+            where.append("COALESCE(s.pricing_model, 'free') = ?")
+            params.append(pricing)
         catalog.add_filters(
             where, params, language=language, license=license, is_open=is_open,
             updated_days=updated_days, prefix="s.",
@@ -775,6 +884,7 @@ async def v1_skills(
         select = (
             "SELECT s.id AS id, s.slug, s.name, s.description, s.tags, s.url, s.source, "
             "s.stars, s.stars_scope, s.created_at, s.language, s.license, s.is_open, s.pushed_at, "
+            "COALESCE(s.pricing_model, 'free') AS pricing_model, "
             f"a.slug AS agent_slug, a.name AS agent_name FROM {source} WHERE s.id IN "
         )
         if q:
@@ -888,6 +998,51 @@ async def v1_sources(request: Request):
         return sorted(out, key=lambda x: -x["records"])
     finally:
         db.close()
+
+
+# ---------- Public data export (JSONL / CSV dump) ----------
+
+
+@app.get(
+    "/v1/export",
+    tags=["sources"],
+    summary="Download the open catalog as JSONL or CSV",
+)
+@limiter.limit("30/minute")
+async def v1_export(
+    request: Request,
+    kind: str = Query(default="mcps", pattern="^(mcps|agents|skills)$"),
+    format: str = Query(default="jsonl", pattern="^(jsonl|csv)$"),
+):
+    """Public dump of one catalog kind: `?kind=mcps|agents|skills` and
+    `?format=jsonl|csv` (JSONL by default).
+
+    Only active, listed records are exported. Every record carries its
+    `source` / `source_url` so the origin of the data can always be credited;
+    the data licence is announced in the `X-Data-License` header.
+    """
+    db = get_db()
+    try:
+        recs = export_mod.records(db, kind)
+    finally:
+        db.close()
+    if format == "csv":
+        body = export_mod.to_csv(recs)
+        media_type = "text/csv; charset=utf-8"
+        filename = f"botmarket-{kind}.csv"
+    else:
+        body = export_mod.to_jsonl(recs)
+        media_type = "application/x-ndjson; charset=utf-8"
+        filename = f"botmarket-{kind}.jsonl"
+    return Response(
+        content=body,
+        media_type=media_type,
+        headers={
+            "X-Data-License": export_mod.META["license"],
+            "X-Data-Attribution": export_mod.META["attribution"],
+            "Content-Disposition": f'attachment; filename="{filename}"',
+        },
+    )
 
 
 # ---------- AI jobs (curated boards) ----------
@@ -1191,7 +1346,7 @@ async def v1_quest_submit(
                 (evidence_payload + " | " + extra) if evidence_payload else extra
             )
 
-        client_ip = request.client.host if request.client else None
+        client_ip = (real_client_ip(request) or None)
         cur = db.execute(
             "INSERT INTO quest_completions("
             "quest_id, submitter_identity, submitter_url, evidence_url, "
@@ -1297,6 +1452,25 @@ def _ensure_submissions_table(db) -> None:
         "created_at TEXT DEFAULT (datetime('now'))"
         ")"
     )
+    # Hygiene columns (18-nov-2026): dedupe key + review trail. Idempotent.
+    cols = {r[1] for r in db.execute("PRAGMA table_info(submissions)")}
+    for col in ("url_norm", "review_reason", "reviewed_at"):
+        if col not in cols:
+            db.execute(f"ALTER TABLE submissions ADD COLUMN {col} TEXT")
+    pending = db.execute(
+        "SELECT id, url FROM submissions WHERE url_norm IS NULL"
+    ).fetchall()
+    if pending:
+        db.executemany(
+            "UPDATE submissions SET url_norm=? WHERE id=?",
+            [(submission_review.normalize_url(r[1]), r[0]) for r in pending],
+        )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_submissions_url_norm ON submissions(url_norm)"
+    )
+    db.execute(
+        "CREATE INDEX IF NOT EXISTS idx_submissions_created ON submissions(created_at)"
+    )
     db.commit()
 
 
@@ -1320,6 +1494,13 @@ def _ensure_pricing_facets(db) -> None:
         cols = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}
         if "pricing_model" not in cols:
             db.execute(f"ALTER TABLE {table} ADD COLUMN pricing_model TEXT")
+    # skills (T13): every skill is free today; no price column exists there, so
+    # price_x402_microcents == 0 maps to 'free'. Also backfill rows whose column
+    # was added earlier as plain TEXT (NULL).
+    from .scripts.ingest.base import ensure_columns
+
+    ensure_columns(db, "skills", {"pricing_model": "TEXT DEFAULT 'free'"})
+    db.execute("UPDATE skills SET pricing_model = 'free' WHERE pricing_model IS NULL")
     db.execute(
         "CREATE INDEX IF NOT EXISTS idx_mcp_servers_pricing "
         "ON mcp_servers(pricing_model)"
@@ -1358,6 +1539,16 @@ def _ensure_x402_provenance(db) -> None:
     db.commit()
 
 
+def _ensure_agent_freshness_columns(db) -> None:
+    """Idempotent: v1_agents selects stars/forks unconditionally (item ac03a6c7)
+    — this table may not have them yet if the github ingest timer hasn't run
+    since deploy, so don't wait on it."""
+    from .scripts.ingest.base import CATALOG_FRESHNESS_COLUMNS, ensure_columns
+
+    ensure_columns(db, "agents", CATALOG_FRESHNESS_COLUMNS)
+    db.commit()
+
+
 @app.on_event("startup")
 def _run_startup_migrations() -> None:
     db = get_db()
@@ -1367,6 +1558,8 @@ def _run_startup_migrations() -> None:
         _ensure_tag_facets(db)
         _ensure_link_columns(db)
         _ensure_x402_provenance(db)
+        _ensure_agent_freshness_columns(db)
+        _ensure_submissions_table(db)
         quality.ensure_schema(db)
         health_mod.ensure_schema(db)
     finally:
@@ -1386,6 +1579,53 @@ def _run_startup_migrations() -> None:
     fts_install(quiet=True)
 
 
+# Per-sender cap on NEW submissions in a rolling 24 h (by real client IP and,
+# separately, by contact). Duplicates don't count: they return the existing row.
+SUBMIT_DAILY_CAP = int(os.getenv("BOTMARKET_SUBMIT_DAILY_CAP", "10"))
+
+
+def _existing_submission(db, url_norm: str):
+    return db.execute(
+        "SELECT id, kind, status, created_at FROM submissions "
+        "WHERE url_norm = ? ORDER BY id LIMIT 1",
+        (url_norm,),
+    ).fetchone()
+
+
+def _sender_count_24h(db, ip: str | None, contact: str) -> tuple[int, int]:
+    """(rows from this IP, rows from this contact) in the last 24 h."""
+    by_ip = 0
+    if ip and not client_ip_mod.is_trusted_proxy(ip):
+        by_ip = db.execute(
+            "SELECT COUNT(*) FROM submissions WHERE ip_address = ? "
+            "AND created_at >= datetime('now', '-1 day')",
+            (ip,),
+        ).fetchone()[0]
+    by_contact = 0
+    if contact:
+        by_contact = db.execute(
+            "SELECT COUNT(*) FROM submissions WHERE lower(contact) = lower(?) "
+            "AND created_at >= datetime('now', '-1 day')",
+            (contact,),
+        ).fetchone()[0]
+    return by_ip, by_contact
+
+
+def _already_submitted(row) -> dict:
+    return {
+        "status": "already_submitted",
+        "submission_id": row["id"],
+        "kind": row["kind"],
+        "review_status": row["status"],
+        "submitted_at": row["created_at"],
+        "message": (
+            "This URL was already submitted and is in our records; there is "
+            "no need to submit it again. Every submission is reviewed before "
+            "it is listed."
+        ),
+    }
+
+
 @app.post("/v1/submit", tags=["submissions"], summary="Submit an agent, MCP server, or x402 service")
 @limiter.limit("3/minute")  # extra-strict to deter spam (same as quest submit)
 async def v1_submit(request: Request, payload: dict = Body(...)):
@@ -1394,16 +1634,23 @@ async def v1_submit(request: Request, payload: dict = Body(...)):
     Body: {kind, url, contact?, dry_run?, ...per-kind fields}
       - kind=agent:   fetches <url>/.well-known/agent-card.json
       - kind=mcp:     mcp.so URL, or URL returning JSON name+description
-      - kind=service: reachable URL + payload fields price/currency/network
+      - kind=service: price > 0 plus x402 evidence: the URL (or the origin's
+                      /.well-known/x402[-service.json]) answers HTTP 402 with
+                      x402 payment requirements or serves x402 JSON metadata
+
+    Hygiene (18-nov-2026): the URL is normalised; a URL already submitted
+    returns HTTP 200 {status: "already_submitted", submission_id, ...}
+    instead of a new row; a sender (real client IP, or contact) is capped at
+    BOTMARKET_SUBMIT_DAILY_CAP new submissions per 24 h (429 beyond it).
 
     dry_run=true validates and returns the parsed preview without opening a
     PR or queueing. Otherwise: opens a registry PR when the Forgejo env is
     configured (registry_pr.is_enabled()), else queues into the submissions
-    table for manual review.
+    table for manual review. Both paths record a submissions row.
     """
     kind = (payload.get("kind") or "").strip().lower()
     url = (payload.get("url") or "").strip()
-    contact = (payload.get("contact") or "").strip()
+    contact = (payload.get("contact") or "").strip()[:200]
     dry_run = bool(payload.get("dry_run"))
 
     if kind not in _SUBMIT_KINDS:
@@ -1413,6 +1660,31 @@ async def v1_submit(request: Request, payload: dict = Body(...)):
         )
     if not url:
         raise HTTPException(status_code=400, detail="url is required")
+    if len(url) > 2048:
+        raise HTTPException(status_code=400, detail="url is too long")
+
+    url_norm = submission_review.normalize_url(url)
+    client_ip = real_client_ip(request) or None
+
+    # Cheap checks first: no outbound fetch for a duplicate or a capped sender.
+    db = get_db()
+    try:
+        _ensure_submissions_table(db)
+        existing = _existing_submission(db, url_norm)
+        if existing:
+            return _already_submitted(existing)
+        if not dry_run:
+            by_ip, by_contact = _sender_count_24h(db, client_ip, contact)
+            if max(by_ip, by_contact) >= SUBMIT_DAILY_CAP:
+                raise HTTPException(
+                    status_code=429,
+                    detail=(
+                        f"daily submission limit reached ({SUBMIT_DAILY_CAP} per "
+                        "24 hours per sender); try again tomorrow"
+                    ),
+                )
+    finally:
+        db.close()
 
     if kind == "agent":
         preview, errors = await registry_pr.validate_agent_submission(url)
@@ -1426,46 +1698,161 @@ async def v1_submit(request: Request, payload: dict = Body(...)):
     if dry_run:
         return {"status": "preview", "kind": kind, "preview": preview}
 
-    pr_url: str | None = None
-    queue_note: str | None = None
-    if registry_pr.is_enabled():
-        pr_url, err = await registry_pr.open_submission_pr(kind, preview, url, contact)
-        if not pr_url:
-            # PR machinery failed — fall back to the manual-review queue.
-            queue_note = err or "unknown PR error"
-
-    if pr_url:
-        return {"status": "pr_opened", "pr_url": pr_url, "kind": kind, "preview": preview}
-
+    # Reserve the row BEFORE any outbound PR is opened, in one write
+    # transaction that re-checks duplicate + sender cap. Concurrent requests
+    # from one sender serialise on BEGIN IMMEDIATE, so the cap cannot be
+    # outrun and a PR is never opened for a URL another request just took.
+    stored = dict(preview)
     db = get_db()
     try:
         _ensure_submissions_table(db)
-        client_ip = request.client.host if request.client else None
+        db.execute("BEGIN IMMEDIATE")
+        existing = _existing_submission(db, url_norm)
+        if existing:
+            db.rollback()
+            return _already_submitted(existing)
+        by_ip, by_contact = _sender_count_24h(db, client_ip, contact)
+        if max(by_ip, by_contact) >= SUBMIT_DAILY_CAP:
+            db.rollback()
+            raise HTTPException(
+                status_code=429,
+                detail=(
+                    f"daily submission limit reached ({SUBMIT_DAILY_CAP} per "
+                    "24 hours per sender); try again tomorrow"
+                ),
+            )
         cur = db.execute(
-            "INSERT INTO submissions(kind, url, payload_json, status, contact, ip_address)"
-            " VALUES (?, ?, ?, 'pending_review', ?, ?)",
+            "INSERT INTO submissions(kind, url, url_norm, payload_json, status, contact, ip_address)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
             (
                 kind,
                 url,
-                __import__("json").dumps(preview, ensure_ascii=False),
+                url_norm,
+                __import__("json").dumps(stored, ensure_ascii=False),
+                submission_review.STATUS_PENDING,
                 contact or None,
                 client_ip,
             ),
         )
         db.commit()
-        out: dict = {
-            "status": "queued",
-            "submission_id": cur.lastrowid,
-            "kind": kind,
-            "preview": preview,
-        }
-        if queue_note:
-            out["message"] = (
-                f"Registry PR failed; queued for manual review. Reason: {queue_note}"
-            )
-        return out
+        submission_id = cur.lastrowid
     finally:
         db.close()
+
+    pr_url: str | None = None
+    queue_note: str | None = None
+    if registry_pr.is_enabled():
+        pr_url, err = await registry_pr.open_submission_pr(kind, preview, url, contact)
+        if pr_url:
+            stored["pr_url"] = pr_url
+            db = get_db()
+            try:
+                db.execute(
+                    "UPDATE submissions SET status=?, payload_json=? WHERE id=?",
+                    (submission_review.STATUS_PR_OPENED,
+                     __import__("json").dumps(stored, ensure_ascii=False), submission_id),
+                )
+                db.commit()
+            finally:
+                db.close()
+        else:
+            # PR machinery failed — the reserved row stays in the manual-review queue.
+            queue_note = err or "unknown PR error"
+
+    if pr_url:
+        return {
+            "status": "pr_opened", "pr_url": pr_url, "kind": kind,
+            "preview": preview, "submission_id": submission_id,
+        }
+    out: dict = {
+        "status": "queued",
+        "submission_id": submission_id,
+        "kind": kind,
+        "preview": preview,
+        "message": (
+            "Received. Every submission is reviewed by a person before it is "
+            "listed; spam, scams and deceptive listings are rejected."
+        ),
+    }
+    if queue_note:
+        out["message"] += f" (Registry PR failed; queued for manual review. Reason: {queue_note})"
+    return out
+
+
+# ---------- Community activity (public, 18-nov-2026) ----------
+
+_COMMUNITY_CACHE: dict = {}
+_COMMUNITY_TTL_S = 300
+
+
+def _community_payload(db, days: int, limit: int) -> dict:
+    _ensure_submissions_table(db)
+    rows = [
+        dict(r)
+        for r in db.execute(
+            "SELECT id, kind, url, contact, created_at, status FROM submissions"
+        ).fetchall()
+    ]
+    daily = submission_review.daily_unique_genuine(rows, days)
+    recent = []
+    for r in db.execute(
+        "SELECT id, kind, url, payload_json, created_at, reviewed_at FROM submissions "
+        "WHERE status = ? ORDER BY COALESCE(reviewed_at, created_at) DESC, id DESC LIMIT ?",
+        (submission_review.STATUS_APPROVED, limit),
+    ).fetchall():
+        try:
+            meta = __import__("json").loads(r["payload_json"] or "{}")
+        except ValueError:
+            meta = {}
+        name = str(meta.get("name") or "").strip() or (submission_review.host_of(r["url"]) or r["url"])
+        item = {
+            "kind": r["kind"],
+            "name": name[:120],
+            "url": r["url"],
+            "submitted_at": r["created_at"],
+            "approved_at": r["reviewed_at"] or r["created_at"],
+        }
+        if meta.get("description"):
+            item["description"] = str(meta["description"])[:280]
+        recent.append(item)
+    return {
+        "days": days,
+        "daily": daily,
+        "total": sum(d["count"] for d in daily),
+        "counting": (
+            "unique URLs first submitted that day; repeats of an already "
+            "submitted URL, bulk senders and rejected submissions are not counted"
+        ),
+        "recent": recent,
+        "recent_note": "only submissions approved by a reviewer are shown",
+    }
+
+
+@app.get(
+    "/v1/community",
+    tags=["submissions"],
+    summary="Community submissions per day + recently approved community entries",
+)
+@limiter.limit("60/minute")
+async def v1_community(
+    request: Request,
+    days: int = Query(default=60, ge=7, le=365),
+    limit: int = Query(default=12, ge=1, le=50),
+):
+    """Honest activity chart data: per-day count of unique, likely-genuine
+    submissions (never raw rows), plus the latest APPROVED entries. Unreviewed
+    submitted URLs are never published here."""
+    key = (days, limit)
+    hit = _COMMUNITY_CACHE.get(key)
+    if hit and time.time() - hit[0] < _COMMUNITY_TTL_S:
+        return hit[1]
+    db = get_db()
+    try:
+        out = _community_payload(db, days, limit)
+    finally:
+        db.close()
+    _COMMUNITY_CACHE[key] = (time.time(), out)
+    return out
 
 
 # ---------- Newsletter (ceiba.to opt-in) ----------
@@ -1499,7 +1886,7 @@ async def v1_newsletter_subscribe(request: Request, payload: dict = Body(...)):
     if len(email) > 254:
         raise HTTPException(status_code=400, detail="Email too long")
 
-    client_ip = request.client.host if request.client else None
+    client_ip = (real_client_ip(request) or None)
     user_agent = (request.headers.get("user-agent") or "")[:255]
     confirm_token = _secrets.token_urlsafe(24)
     unsubscribe_token = _secrets.token_urlsafe(24)
@@ -1662,6 +2049,15 @@ def _build_fts_query(q: str) -> str:
 _SEARCH_MCP_SORTS = {"popularity": "popular", "recent": "recent", "stars": "stars"}
 
 
+# /v1/search runs up to four ranked FTS queries (mcps, skills, tools, agents) per call; on the
+# post-15-nov catalog that put p95 at ~265-307 ms. Same invalidation as _stats_cache (DB file
+# mtime + short TTL backstop), keyed on the full query string. Bounded so it can't grow unbounded.
+_SEARCH_CACHE_TTL_S = 5.0
+_SEARCH_CACHE_MAX = 256
+_search_cache: dict[tuple[str, str], tuple[Optional[int], float, dict]] = {}
+_SEARCH_POOL = ThreadPoolExecutor(max_workers=8, thread_name_prefix="search")
+
+
 @app.get(
     "/v1/search",
     tags=["search"],
@@ -1693,6 +2089,16 @@ async def v1_search(
     `sort=relevance|popularity|recent|stars` (default/unknown values keep FTS relevance order).
     """
     requested = (types or "mcps,skills,tools,agents,protocols").split(",")
+    db_path = db_module.DB_PATH
+    cache_key = (db_path, request.url.query)
+    try:
+        mtime_ns = os.stat(db_path).st_mtime_ns
+    except OSError:
+        mtime_ns = None
+    now = time.monotonic()
+    hit = _search_cache.get(cache_key)
+    if hit is not None and hit[0] == mtime_ns and now - hit[1] < _SEARCH_CACHE_TTL_S:
+        return hit[2]
     db = get_db()
     out: dict = {}
     try:
@@ -1704,7 +2110,10 @@ async def v1_search(
         fts_q = _build_fts_query(q)
         like = f"%{q}%"
 
-        if "mcps" in requested:
+        # The four ranked FTS queries are independent and sqlite releases the GIL while it works, so
+        # run them side by side on their own connections: cold broad terms ("ai") cost the slowest
+        # one (mcps, ~150 ms) instead of the sum (~210 ms).
+        def _part_mcps(db):
             mcp_where, mcp_params = catalog.mcp_where(
                 category=category, tag=use_case, language=language, license=license, is_open=is_open,
             )
@@ -1712,32 +2121,52 @@ async def v1_search(
             mcp_order = catalog.order_by("mcps", mcp_sort_key, "stars") if mcp_sort_key else None
             ids, _ = catalog_search.search_ids(
                 db, "mcps", q, ["status='active'", "listed=1", *mcp_where], mcp_params, limit, offset,
-                order=mcp_order,
+                order=mcp_order, need_total=False,
             )
-            out["mcps"] = present_mcps(catalog_search.fetch_in_order(db, MCP_LIST_SELECT, ids))
+            return present_mcps(catalog_search.fetch_in_order(db, MCP_LIST_SELECT, ids))
 
-        if "skills" in requested:
+        def _part_skills(db):
             ids, _ = catalog_search.search_ids(
-                db, "skills", q, ["s.listed=1"], [], limit, offset, alias="s",
+                db, "skills", q, ["s.listed=1"], [], limit, offset, alias="s", need_total=False,
             )
-            out["skills"] = with_attribution(catalog_search.fetch_in_order(
+            return with_attribution(catalog_search.fetch_in_order(
                 db,
                 "SELECT id, slug, name, description, tags, url, source, stars, stars_scope "
                 "FROM skills WHERE id IN ",
                 ids,
             ))
 
-        if "tools" in requested:
-            ids, _ = catalog_search.search_ids(db, "tools", q, ["status='active'"], [], limit, offset)
-            out["tools"] = with_attribution(
+        def _part_tools(db):
+            ids, _ = catalog_search.search_ids(
+                db, "tools", q, ["status='active'"], [], limit, offset, need_total=False,
+            )
+            return with_attribution(
                 catalog_search.fetch_in_order(db, "SELECT * FROM tools WHERE id IN ", ids)
             )
 
-        if "agents" in requested:
-            ids, _ = catalog_search.search_ids(db, "agents", q, ["status='active'"], [], limit, offset)
-            out["agents"] = with_attribution(
+        def _part_agents(db):
+            ids, _ = catalog_search.search_ids(
+                db, "agents", q, ["status='active'"], [], limit, offset, need_total=False,
+            )
+            return with_attribution(
                 catalog_search.fetch_in_order(db, "SELECT * FROM agents WHERE id IN ", ids)
             )
+
+        def _run_part(name, fn):
+            conn = get_db()
+            try:
+                return name, fn(conn)
+            finally:
+                conn.close()
+
+        parts = {"mcps": _part_mcps, "skills": _part_skills, "tools": _part_tools, "agents": _part_agents}
+        wanted = [(n, f) for n, f in parts.items() if n in requested]
+        if len(wanted) > 1:
+            results = dict(_SEARCH_POOL.map(lambda nf: _run_part(*nf), wanted))
+        else:
+            results = dict(_run_part(n, f) for n, f in wanted)
+        for n, _f in wanted:
+            out[n] = results[n]
 
         if "protocols" in requested:
             if fts_available and fts_q:
@@ -1758,6 +2187,9 @@ async def v1_search(
             out["protocols"] = [dict(r) for r in rows]
 
         out["query"] = {"raw": q, "fts": fts_q, "fts_available": fts_available}
+        if len(_search_cache) >= _SEARCH_CACHE_MAX:
+            _search_cache.clear()
+        _search_cache[cache_key] = (mtime_ns, now, out)
         return out
     finally:
         db.close()
@@ -1955,7 +2387,13 @@ Submit a listing (agent card, MCP server, or x402 service):
       -d '{{"kind":"agent","url":"https://your-agent.example","dry_run":true}}'
     kind: agent | mcp | service. dry_run=true validates and returns the parsed
     preview without opening a PR or queueing; without it the submission opens
-    a registry PR (or queues for manual review).
+    a registry PR (or queues for manual review). Every submission is reviewed by
+    a person before it is listed. Submit a URL once: a repeat returns
+    {{"status":"already_submitted"}}; each sender gets at most {SUBMIT_DAILY_CAP} new
+    submissions per 24 hours. kind=service needs a price above 0 and x402
+    evidence: the URL answers HTTP 402 with x402 payment requirements, or it
+    (or /.well-known/x402 on the same origin) serves x402 JSON metadata.
+    Community activity: curl {BASE_URL}/v1/community
 
 MCP (JSON-RPC over HTTP):
     curl {BASE_URL}/mcp \\
@@ -1996,6 +2434,10 @@ flow.
 
 See {BASE_URL}/quests for active quests.
 
+## Legal
+- {BASE_URL}/privacy
+- {BASE_URL}/terms
+
 ## Contact
 hola@koalabs.ai — built by KOA Labs.
 """
@@ -2004,6 +2446,20 @@ hola@koalabs.ai — built by KOA Labs.
 @app.get("/llms.txt", response_class=PlainTextResponse)
 async def llms_txt():
     return _llms_txt_body()
+
+
+@app.get("/llms-install.md", response_class=PlainTextResponse)
+async def llms_install_md():
+    """Copy-paste MCP config for clients that read llms-install.md (Cline).
+
+    Serves the committed backend/llms-install.md so the live file
+    and the exported public repo never drift.
+    """
+    path = Path(__file__).resolve().parents[1] / "llms-install.md"
+    try:
+        return path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="llms-install.md not found")
 
 
 @app.get("/llms-full.txt", response_class=PlainTextResponse)
@@ -2104,7 +2560,8 @@ def _sitemap_entries(db) -> list[tuple[str, Optional[str]]]:
     entries: list[tuple[str, Optional[str]]] = (
         [(BASE_URL + p, site_day) for p in ("/", "/mcps", "/agents", "/skills", "/rankings")]
         + [(BASE_URL + p, None) for p in ("/protocols", "/quests", "/payments", "/tools",
-                                          "/frameworks", "/developers", "/submit", "/about")]
+                                          "/frameworks", "/developers", "/submit", "/about",
+                                          "/privacy", "/terms")]
     )
 
     def rows(table: str, col: Optional[str], limit: int):

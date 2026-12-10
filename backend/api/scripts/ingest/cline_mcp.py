@@ -49,12 +49,14 @@ def map_entry(e: dict[str, Any]) -> dict[str, Any] | None:
     mcp_id = (e.get("mcpId") or "").strip()
     slug_src = mcp_id.removeprefix("github.com/") or name
     desc = (e.get("description") or "").strip() or None
+    logo = (e.get("logoUrl") or "").strip() or None
     return {
         "name": name,
         "slug": base.slugify(slug_src),
         "description": desc,
         "url": gh,
         "github_url": gh,
+        "icon_url": logo,
         "category": base.categorize(name, desc),
         "author": (e.get("author") or "").strip() or None,
         "source": SOURCE_LABEL,

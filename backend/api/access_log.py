@@ -27,6 +27,8 @@ from threading import Lock
 from typing import Optional
 from urllib.parse import parse_qsl
 
+from .client_ip import client_ip as _client_ip
+
 ACCESS_DB_PATH = os.getenv(
     "BOTMARKET_ACCESS_DB",
     str(Path(__file__).parent.parent / "data" / "access.db"),
@@ -272,7 +274,7 @@ writer = AccessLogWriter()
 
 def _record(request, status_code: int, elapsed_s: float) -> None:
     ua_raw = (request.headers.get("user-agent") or "")[:UA_TRUNCATE]
-    client_ip = request.client.host if request.client else ""
+    client_ip = _client_ip(request)
     row = (
         datetime.now(timezone.utc).isoformat(),
         request.method,

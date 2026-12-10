@@ -64,7 +64,9 @@ def test_map_repo_skills_and_agents_tables():
     skill_item = github_repos.map_repo(REPO_OK, table="skills")
     assert skill_item is not None and "category" not in skill_item
     agent_item = github_repos.map_repo(REPO_OK, table="agents")
-    assert agent_item is not None and agent_item["protocol"] == "a2a"
+    # a GitHub repo has no agent-card.json: it's a project to run, not an
+    # A2A endpoint to call (see github_repos.py:map_repo).
+    assert agent_item is not None and agent_item["protocol"] == "web"
 
 
 def test_mentions_gate():
@@ -205,6 +207,12 @@ class _FakeResponse:
     def json(self):
         return self._body
 
+    def raise_for_status(self):
+        if self.status_code >= 400:
+            raise httpx.HTTPStatusError(
+                f"status {self.status_code}", request=None, response=self
+            )
+
 
 def test_request_with_rate_limit_sleeps_on_exhausted_primary_limit(monkeypatch):
     calls = {"get": 0}
@@ -240,6 +248,64 @@ def test_request_with_rate_limit_retries_after_secondary_limit(monkeypatch):
     assert resp.status_code == 200
     assert sleeps == [3.0]
     assert calls["get"] == 2
+
+
+# ---------------------------------------------------------------------------
+# base.fetch_json: 429 back-off with Retry-After (npm_mcp died here 15-nov,
+# offset=7750 — api.npmjs.org's downloads endpoint has no documented limit
+# but does send 429 under sustained per-package calls)
+# ---------------------------------------------------------------------------
+
+def test_fetch_json_retries_429_honoring_retry_after(monkeypatch):
+    calls = {"get": 0}
+    sleeps = []
+
+    def fake_get(self, url, headers=None):
+        calls["get"] += 1
+        if calls["get"] == 1:
+            return _FakeResponse(429, {"Retry-After": "7"})
+        return _FakeResponse(200, body={"ok": True})
+
+    monkeypatch.setattr(httpx.Client, "get", fake_get)
+    result = base.fetch_json("https://example.test/x", sleep=lambda s: sleeps.append(s))
+    assert result == {"ok": True}
+    assert sleeps == [7.0]
+    assert calls["get"] == 2
+
+
+def test_fetch_json_429_falls_back_to_exponential_backoff_without_header(monkeypatch):
+    calls = {"get": 0}
+    sleeps = []
+
+    def fake_get(self, url, headers=None):
+        calls["get"] += 1
+        if calls["get"] <= 2:
+            return _FakeResponse(429, {})
+        return _FakeResponse(200, body={"ok": True})
+
+    monkeypatch.setattr(httpx.Client, "get", fake_get)
+    result = base.fetch_json("https://example.test/x", sleep=lambda s: sleeps.append(s))
+    assert result == {"ok": True}
+    assert sleeps == [1.0, 2.0]
+    assert calls["get"] == 3
+
+
+def test_fetch_json_429_retry_budget_is_bounded(monkeypatch):
+    calls = {"get": 0}
+
+    def fake_get(self, url, headers=None):
+        calls["get"] += 1
+        return _FakeResponse(429, {"Retry-After": "0"})
+
+    monkeypatch.setattr(httpx.Client, "get", fake_get)
+    with pytest.raises(RuntimeError, match="fetch_json failed"):
+        base.fetch_json(
+            "https://example.test/x", retries=0, max_429_retries=3,
+            sleep=lambda s: None,
+        )
+    # 3 x402-style 429 waits, then the 4th response (still 429) falls
+    # through to raise_for_status() and is treated as the final failure.
+    assert calls["get"] == 4
 
 
 # ---------------------------------------------------------------------------
@@ -288,6 +354,19 @@ def test_github_url_normalization(repo_field, expected):
 
 def test_map_package_no_name_returns_none():
     assert npm_mcp.map_package({"package": {}}) is None
+
+
+def test_map_package_keywords_become_tags():
+    pkg = {"package": {**NPM_PKG["package"], "keywords": ["MCP-Server", "Travel"]}}
+    item = npm_mcp.map_package(pkg)
+    assert item is not None
+    assert item["tags"] == "mcp-server,travel"
+
+
+def test_map_package_no_keywords_leaves_tags_none():
+    item = npm_mcp.map_package(NPM_PKG)
+    assert item is not None
+    assert item["tags"] is None
 
 
 def test_fetch_downloads_handles_failure_gracefully():

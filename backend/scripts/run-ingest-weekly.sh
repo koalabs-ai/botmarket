@@ -67,6 +67,20 @@ else
 fi
 echo "===== $(date -Is) END npm_mcp ====="
 
+# pypi_mcp (added 2026-11-15, item 9fe23d84): enrichment, not discovery —
+# PyPI has no search API. Reads rows mcp_registry.py already pinned to a
+# pypi package name plus Python GitHub repos already in the DB, then fills
+# downloads_weekly from pypistats. Runs after mcp_registry (above, in
+# SOURCES) so this week's registry rows are there to read.
+echo "===== $(date -Is) START pypi_mcp ====="
+if "$PY" -m api.scripts.ingest.pypi_mcp; then
+  succeeded=$((succeeded + 1))
+else
+  failed=$((failed + 1))
+  echo "warn: source=pypi_mcp exited non-zero; continuing (non-fatal)"
+fi
+echo "===== $(date -Is) END pypi_mcp ====="
+
 # Freeze pulsemcp rows (v0beta sunset; idempotent, no-op after first run).
 if ! "$PY" -m api.scripts.ingest.pulsemcp_sunset --apply; then
   failed=$((failed + 1))

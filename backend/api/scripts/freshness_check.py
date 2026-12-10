@@ -48,10 +48,26 @@ from typing import Any, Iterable
 
 from api.sources import REMOVED_SOURCES, SOURCES
 
+def _koa_url(service: str) -> str:
+    """Base URL of a registry service. Resolver: scripts/koa_proxy_url.py in the koa root repo (koa#637; deliberately not copied here); hosts.toml active node, 24-nov-2026; KOA_*_URL env overrides win upstream."""
+    try:
+        import importlib.util as _u, os as _o
+        _fs = [_o.path.join(_r, "scripts", "koa_proxy_url.py") for _r in (_o.environ.get("KOA_ROOT") or "", _o.path.expanduser("~/koa")) if _r]
+        _f = next((_x for _x in _fs if _o.path.exists(_x)), _fs[-1])
+        _s = _u.spec_from_file_location("koa_proxy_url", _f)
+        _m = _u.module_from_spec(_s)
+        _s.loader.exec_module(_m)
+        return _m.service_url(service)
+    except Exception as _e:  # resolver missing on this host: set the *_URL env var; boot does not fail
+        import sys as _y
+        print(f"WARNING: koa registry resolver unavailable ({_e}); set KOA_<SERVICE>_URL", file=_y.stderr)
+        return ""
+
+
 BACKEND_DIR = Path(__file__).resolve().parents[2]
 DB_PATH = Path(os.environ.get("BOTMARKET_DB", str(BACKEND_DIR / "data" / "botmarket.db")))
 STATE_PATH = Path(os.environ.get("BOTMARKET_FRESHNESS_STATE", str(DB_PATH.parent / "freshness_state.json")))
-BUGS_URL = os.environ.get("KOA_BUGS_URL", "http://100.64.1.1:8777/v1/bugs")
+BUGS_URL = (os.environ.get("KOA_BUGS_URL") or _koa_url("koa-bugs") + "/v1/bugs")
 
 TABLES = ["mcp_servers", "agents", "skills", "tools", "x402_services"]
 SOURCE_STALE_DAYS = 14

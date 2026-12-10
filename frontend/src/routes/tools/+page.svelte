@@ -1,10 +1,14 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
-	import Sources from '$lib/components/Sources.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api, type Tool } from '$lib/api';
 	import { categoryChips } from '$lib/categoryChips';
 	import FilterChips from '$lib/components/FilterChips.svelte';
+	import PageHead from '$lib/components/PageHead.svelte';
+	import StateBox from '$lib/components/StateBox.svelte';
+	import RankTable from '$lib/components/RankTable.svelte';
+	import { sourceCell, type Col, type Row } from '$lib/table';
 	import LoadMore from '$lib/components/LoadMore.svelte';
 	import { createPager } from '$lib/pager.svelte';
 
@@ -61,22 +65,50 @@
 		category = v;
 		apply();
 	}
+
+	const COLS: Col[] = [
+		{ key: 'category', label: 'Category' },
+		{ key: 'type', label: 'Type' },
+		{ key: 'pricing', label: 'Pricing' },
+		{
+			key: 'source',
+			label: 'Source',
+			wide: true,
+			title: 'The public catalog this record was gathered from'
+		}
+	];
+
+	const table = $derived<Row[]>(
+		pager.rows.map((t) => ({
+			id: t.slug,
+			href: t.url ?? '/tools',
+			name: t.name,
+			sub: t.description ? t.description.slice(0, 90) : null,
+			meta: [t.category, t.type, t.pricing].filter((x): x is string => Boolean(x)),
+			cells: {
+				category: t.category ? { text: t.category, chip: true, tone: 'muted' } : null,
+				type: t.type ? { text: t.type, chip: true } : null,
+				pricing: t.pricing ? { text: t.pricing } : null,
+				source: sourceCell(t.attribution)
+			},
+			badge: t.url ? { text: 'open', href: t.url, title: `Open ${t.name}` } : null
+		}))
+	);
 </script>
 
-<svelte:head><title>Tools — BotMarket</title></svelte:head>
+<svelte:head><title>Tools | BotMarket</title></svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">Tools</h1>
-	<p class="bm-dim">APIs, platforms and utilities agents can call — the toolbox layer.</p>
-</section>
+<PageHead
+	title="Tools"
+	sub="AI tools and services gathered from public catalogs. Each row links straight to the tool and names the catalog it came from."
+/>
 
 <form onsubmit={runSearch} class="bm-row" style="margin-bottom: 6px;">
 	<input
 		type="search"
 		bind:value={q}
 		placeholder="Search tools…"
-		class="bm-mono"
-		style="flex:1; min-width:280px; padding:10px 14px; background:var(--ks-card); border:1px solid var(--ks-border); border-radius:7px; color:var(--ks-text); font-size:14px;"
+		class="list-search"
 	/>
 	<button class="bm-btn bm-btn-primary" type="submit">Search</button>
 </form>
@@ -86,48 +118,18 @@
 {/if}
 
 {#if pager.loading}
-	<p class="bm-dim" role="status">Loading…</p>
+	<StateBox kind="loading" what="tools" reserve={1400} />
 {:else if pager.error}
-	<div class="bm-card" style="margin-top: 16px;">
-		<p>The catalog did not load.</p>
-		<button type="button" class="bm-btn" onclick={pager.reload}>Try again</button>
-	</div>
+	<StateBox kind="error" what="catalog" onRetry={pager.reload} />
 {:else if pager.rows.length === 0}
-	<div class="bm-card" style="margin-top: 16px;">
-		<p>
-			0 matches{#if q}&nbsp;for <span class="bm-mono">"{q}"</span>{/if}.
-		</p>
-		<p class="bm-dim">Try a different query or clear the filters above.</p>
-	</div>
+	<StateBox kind="empty" what="tools" detail="Try a different query, or clear the filters above." />
 {:else}
-	<p class="bm-dim" style="margin: 16px 0;">
-		<span class="bm-mono">{fmt(pager.total ?? pager.rows.length)}</span> tool{pager.total === 1 ? '' : 's'}
-		{#if q}for <span class="bm-mono">"{q}"</span>{/if}
+	<p class="bm-dim count">
+		<span class="bm-num">{fmt(pager.total ?? pager.rows.length)}</span>
+		tool{pager.total === 1 ? '' : 's'}
+		{#if q}for <strong>{q}</strong>{/if}
 	</p>
-	<div class="bm-grid bm-grid-wide">
-		{#each pager.rows as tool (tool.slug)}
-			<div class="bm-card">
-				<div class="bm-row" style="margin-bottom: 8px;">
-					{#if tool.category}<span class="bm-chip">{tool.category}</span>{/if}
-					{#if tool.type}<span class="bm-chip bm-chip-accent">{tool.type}</span>{/if}
-					{#if tool.pricing}<span class="bm-chip bm-mono">{tool.pricing}</span>{/if}
-				</div>
-				<h3 style="margin: 0 0 6px; font-size: 16px;">
-					{#if tool.url}
-						<a href={tool.url} target="_blank" rel="noopener">{tool.name}</a>
-					{:else}
-						{tool.name}
-					{/if}
-				</h3>
-				{#if tool.description}
-					<p class="bm-dim" style="margin: 0; font-size: 13px; line-height: 1.5;">
-						{tool.description.slice(0, 180)}{tool.description.length > 180 ? '…' : ''}
-					</p>
-				{/if}
-				<Sources attribution={tool.attribution} compact />
-			</div>
-		{/each}
-	</div>
+	<RankTable cols={COLS} rows={table} badgeLabel="Open" />
 	<LoadMore
 		shown={pager.rows.length}
 		total={pager.total}
@@ -137,3 +139,15 @@
 		onMore={pager.more}
 	/>
 {/if}
+
+<style>
+	.count {
+		margin: 16px 0;
+		font-size: 13.5px;
+	}
+	.list-search {
+		flex: 1;
+		min-width: 240px;
+		padding: 8px 12px;
+	}
+</style>

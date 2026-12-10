@@ -7,7 +7,12 @@
 		<Zap size={16} class="icon-z" />
 		<div>
 			<strong>Built for bots.</strong>
-			<span class="dim">10/s · 100/min · 1000/h · no signup, no token.</span>
+			<ul class="rates">
+				<li>10 a second</li>
+				<li>100 a minute</li>
+				<li>1,000 an hour</li>
+				<li>no signup, no token</li>
+			</ul>
 		</div>
 	</div>
 	<div class="sep" aria-hidden="true"></div>
@@ -29,12 +34,29 @@
 </div>
 
 <style>
+	/* Four facts, four items with a hairline between them: never a dot-joined
+	   string (Floor 10). */
+	.rates {
+		display: flex;
+		flex-wrap: wrap;
+		list-style: none;
+		margin: 4px 0 0;
+		padding: 0;
+		gap: 0 12px;
+		font-size: 12.5px;
+		color: var(--ks-dim);
+	}
+	.rates li + li {
+		padding-left: 12px;
+		border-left: 1px solid var(--ks-border);
+	}
+
 	.banner {
 		display: grid;
 		grid-template-columns: 1fr auto 1fr auto 1fr;
 		align-items: center;
 		gap: 16px;
-		padding: 14px 18px;
+		padding: 16px 16px;
 		background: linear-gradient(
 			135deg,
 			color-mix(in srgb, var(--accent-2) 4%, transparent),
@@ -47,13 +69,13 @@
 	.item {
 		display: flex;
 		align-items: center;
-		gap: 10px;
+		gap: 8px;
 		font-size: 13px;
 	}
 	.item strong {
 		color: var(--text);
 		display: block;
-		font-weight: 600;
+		font-weight: 550;
 	}
 	.dim {
 		color: var(--text-dim);

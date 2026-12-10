@@ -39,7 +39,7 @@
 		min-width: 44px;
 	}
 	.copy-status {
-		margin-left: 10px;
+		margin-left: 8px;
 		font-size: 12px;
 	}
 </style>

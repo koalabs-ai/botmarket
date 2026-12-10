@@ -111,6 +111,44 @@ def test_same_repo_same_name_keeps_the_row_that_can_be_installed():
     assert r["s2"]["_reason"] is None
 
 
+def test_repo_key_does_not_treat_a_repo_ending_in_git_as_dotgit():
+    # ``.git$`` with an unescaped dot used to match "-git" at the end of a real repo name,
+    # colliding e.g. acme/foo-git with acme/foogit.
+    assert quality.repo_key("https://github.com/acme/foo-git") == "acme/foo-git"
+    assert quality.repo_key("https://github.com/acme/foo.git") == "acme/foo"
+
+
+def test_same_link_different_name_is_a_duplicate():
+    # Two sources scraped the same repo under a shorter and a longer name.
+    r = by_slug([row(1, name="Ramp", github_url="https://github.com/a/ramp-mcp"),
+                 row(2, name="Ramp Finance MCP", github_url="https://github.com/a/ramp-mcp", stars=5)])
+    assert r["s1"]["_reason"] == "duplicate" and r["s1"]["_dup_of"] == "s2"
+    assert r["s2"]["_reason"] is None
+
+
+def test_same_repo_unrelated_names_stay_apart_even_without_a_subpath():
+    # A monorepo can list several distinct tools against its bare repo URL, with no
+    # /tree/<branch>/<path> to tell them apart. Unrelated names must not collapse into one.
+    r = by_slug([row(1, name="Postgres", github_url="https://github.com/mono/repo"),
+                 row(2, name="Slack", github_url="https://github.com/mono/repo")])
+    assert r["s1"]["_reason"] is None
+    assert r["s2"]["_reason"] is None
+
+
+def test_same_link_merge_ignores_a_trailing_slash_and_case():
+    r = by_slug([row(1, name="Ramp", github_url="https://github.com/A/Ramp-MCP/"),
+                 row(2, name="Ramp Finance MCP", github_url="https://github.com/a/ramp-mcp", stars=5)])
+    assert r["s1"]["_reason"] == "duplicate" and r["s1"]["_dup_of"] == "s2"
+
+
+def test_monorepo_subpaths_never_collapse_even_with_overlapping_words():
+    # Distinct subpaths are distinct links: name overlap alone must not merge them.
+    r = by_slug([row(1, name="AWS Cost", github_url="https://github.com/awslabs/mcp/tree/main/src/cost-mcp"),
+                 row(2, name="AWS Cost Explorer", github_url="https://github.com/awslabs/mcp/tree/main/src/cost-explorer-mcp")])
+    assert r["s1"]["_reason"] is None
+    assert r["s2"]["_reason"] is None
+
+
 def test_mcpso_row_that_is_a_listed_repo_is_a_duplicate_of_it():
     r = by_slug([row(1, name="Whatever", slug="mcpso-foo-acme", author="acme", github_url=None,
                      url="https://mcp.so/servers/foo", source="mcp.so"),
@@ -164,6 +202,17 @@ def test_topics_decide_before_the_description():
     assert quality.classify_general("Foo", "Handles your weather needs", "knowledge-graph,mcp") == "notes-knowledge"
 
 
+def test_exact_topic_wins_over_the_fuzzy_description_rules():
+    # "sqlite" is an exact topic match (database); the description alone would hit
+    # browser-automation's \bbrowsers?\b rule first if topics were not checked first.
+    assert quality.classify_general("Foo", "A browser extension that talks to sqlite", "sqlite,cli") == "database"
+
+
+def test_exact_topic_reaches_categories_with_no_text_rule():
+    assert quality.classify_general("Foo", "Nothing recognisable here", "legal-tech,mcp") == "legal"
+    assert quality.classify_general("Foo", "Nothing recognisable here", "travel,mcp") == "travel-location"
+
+
 def test_skill_repeated_per_harness_in_one_repo_collapses():
     rows = quality.decide_skills([
         {"id": 1, "name": "pg-patterns", "slug": "a", "description": "One text", "url": "https://github.com/m/r/tree/main/.cursor/pg-patterns", "stars": 100},
@@ -175,6 +224,15 @@ def test_skill_repeated_per_harness_in_one_repo_collapses():
     assert r["b"]["_reason"] == "duplicate" and r["b"]["_dup_of"] == "a"
     assert r["a"]["_scope"] == "repo-shared" and r["a"]["_rank"] == 50  # a + c share the repo
     assert r["d"]["_reason"] == "agent-capability"
+
+
+def test_skill_same_link_different_name_is_a_duplicate():
+    rows = quality.decide_skills([
+        {"id": 1, "name": "Ramp", "slug": "a", "description": None, "url": "https://github.com/a/ramp-mcp", "stars": 0},
+        {"id": 2, "name": "Ramp Finance MCP", "slug": "b", "description": None, "url": "https://github.com/a/ramp-mcp", "stars": 5},
+    ])
+    r = {x["slug"]: x for x in rows}
+    assert r["a"]["_dup_of"] == "b"
 
 
 # ---------- github backfill

@@ -17,8 +17,7 @@
 
 <div class="curl-wrap">
 	{#if live}
-		<span class="live-dot" aria-hidden="true"></span>
-		<span class="live-label">live</span>
+		<p class="live-label">live endpoint, no token</p>
 	{/if}
 	<pre class="curl-box"><span class="curl-body">{command}</span></pre>
 	<button class="copy-btn" onclick={copyToClipboard} aria-label="Copy command">
@@ -34,46 +33,21 @@
 	.curl-wrap {
 		position: relative;
 	}
-	.live-dot {
-		position: absolute;
-		top: 12px;
-		right: 56px;
-		width: 7px;
-		height: 7px;
-		border-radius: 50%;
-		background: var(--green);
-		box-shadow: 0 0 8px var(--green);
-		animation: pulse 2s ease-in-out infinite;
-	}
-	@keyframes pulse {
-		0%,
-		100% {
-			opacity: 1;
-		}
-		50% {
-			opacity: 0.45;
-		}
-	}
 	.live-label {
-		position: absolute;
-		top: 9px;
-		right: 70px;
-		font-family: 'JetBrains Mono', monospace;
-		font-size: 10px;
-		font-weight: 600;
-		color: var(--green);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
+		margin: 0 0 8px;
+		font-size: 11.5px;
+		font-weight: 550;
+		color: var(--ks-ok);
 	}
 	.curl-box {
 		background: var(--ks-terminal);
-		border: 1px solid var(--border-bright);
-		border-radius: 8px;
+		border: 1px solid var(--ks-border-bright);
+		border-radius: var(--bm-radius-card);
 		padding: 16px;
 		padding-right: 56px;
-		font-family: 'JetBrains Mono', monospace;
+		font-family: var(--bm-font-mono);
 		font-size: 13px;
-		color: var(--cyan);
+		color: var(--bm-terminal-text);
 		overflow-x: auto;
 		white-space: pre;
 		margin: 0;
@@ -81,33 +55,42 @@
 	}
 	.curl-box::before {
 		content: '$';
-		color: var(--text-faint);
+		color: color-mix(in srgb, var(--bm-terminal-text) 55%, transparent);
 		position: absolute;
 		top: 16px;
 		left: 16px;
 	}
 	.curl-body {
 		display: block;
-		padding-left: 18px;
+		padding-left: 16px;
 	}
 	.copy-btn {
 		position: absolute;
 		top: 10px;
 		right: 12px;
 		background: transparent;
-		border: 1px solid var(--border);
-		color: var(--text-dim);
+		border: 1px solid var(--ks-border-bright);
+		color: var(--bm-terminal-text);
 		width: 30px;
 		height: 30px;
-		border-radius: 6px;
+		border-radius: var(--bm-radius-input);
 		cursor: pointer;
 		display: inline-flex;
 		align-items: center;
 		justify-content: center;
-		transition: all 0.15s;
+		transition: border-color var(--motion-short) var(--ease-standard), color var(--motion-short) var(--ease-standard);
+	}
+	@media (max-width: 720px) {
+		.copy-btn {
+			width: 44px;
+			height: 44px;
+		}
+		.curl-box {
+			padding-right: 60px;
+		}
 	}
 	.copy-btn:hover {
 		border-color: var(--border-bright);
-		color: var(--cyan);
+		color: var(--bm-terminal-text);
 	}
 </style>

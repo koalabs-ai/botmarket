@@ -1,0 +1,89 @@
+{
+  "id": "market",
+  "name": "Market",
+  "idea": "A market-data terminal for agent infrastructure: a flat sheet with no ornament, a ranked table as the front page, every figure tabular and right-aligned, one blue reserved for actions and one green/red reserved for whether an agent answers.",
+  "seed": "Round 2 \u2014 the maintainer, 15-nov-2026: 'remove the grid, get inspiration from coinmarketcap, I want this to have the same feeling as it.' Feeling taken: calm dense scannable market table. Not taken: its logo, name, palette, icons, copy, change columns.",
+  "voice": "States the figure and when it was measured. Never projects, never implies a trend it has not recorded.",
+  "hero": {
+    "title": "Today's MCP server rankings by stars",
+    "sub": "Every MCP server, skill and callable agent we can verify, with the command that installs it and where the number came from. No signup.",
+    "note": "the ranked table is the page; the hero is one line above it"
+  },
+  "default_theme": "light",
+  "fonts": {
+    "display": {
+      "family": "Fira Sans",
+      "css": "static/fonts/fira/fonts.css",
+      "file": "Geist[wght].woff2",
+      "weight": "100 900"
+    },
+    "body": {
+      "family": "Fira Sans",
+      "css": "static/fonts/fira/fonts.css",
+      "file": "Geist[wght].woff2",
+      "weight": "100 900"
+    },
+    "mono": {
+      "family": "Fira Code",
+      "css": "static/fonts/fira/fonts.css",
+      "stack": "'Fira Code', ui-monospace, SFMono-Regular, \"SF Mono\", Menlo, Consolas, monospace"
+    }
+  },
+  "shape": {
+    "radius_card": "8px",
+    "radius_pill": "4px",
+    "radius_input": "6px",
+    "display_weight": "600",
+    "display_tracking": "-0.01em",
+    "display_case": "none",
+    "grid": "off",
+    "glow": "off",
+    "primary": "flat",
+    "card": "keyline",
+    "chip_tone": "accent2"
+  },
+  "tokens": {
+    "light": {
+      "bg": "oklch(100% 0 258)",
+      "surface": "oklch(98.4% 0.003 258)",
+      "card": "oklch(100% 0 258)",
+      "card_hover": "oklch(97.4% 0.005 258)",
+      "border": "oklch(82% 0.012 258)",
+      "border_bright": "oklch(57% 0.02 258)",
+      "text": "oklch(25% 0.012 258)",
+      "dim": "oklch(45% 0.015 258)",
+      "faint": "oklch(47% 0.014 258)",
+      "accent": "oklch(48% 0.20 258)",
+      "accent_ink": "oklch(100% 0 258)",
+      "accent2": "oklch(44% 0.09 258)",
+      "link": "oklch(45% 0.20 258)",
+      "link_hover": "oklch(34% 0.17 258)",
+      "ok": "oklch(47% 0.14 150)",
+      "warn": "oklch(50% 0.13 70)",
+      "crit": "oklch(49% 0.20 25)",
+      "terminal": "oklch(22% 0.015 258)",
+      "terminal_text": "oklch(96% 0.008 258)"
+    },
+    "dark": {
+      "bg": "oklch(17% 0.012 255)",
+      "surface": "oklch(19.5% 0.014 256)",
+      "card": "oklch(21% 0.014 256)",
+      "card_hover": "oklch(24% 0.016 256)",
+      "border": "oklch(35% 0.016 256)",
+      "border_bright": "oklch(58% 0.02 256)",
+      "text": "oklch(96% 0.006 258)",
+      "dim": "oklch(74% 0.012 258)",
+      "faint": "oklch(67% 0.014 258)",
+      "accent": "oklch(70% 0.16 258)",
+      "accent_ink": "oklch(16% 0.015 258)",
+      "accent2": "oklch(80% 0.05 258)",
+      "link": "oklch(76% 0.13 252)",
+      "link_hover": "oklch(87% 0.10 250)",
+      "ok": "oklch(76% 0.16 155)",
+      "warn": "oklch(81% 0.14 78)",
+      "crit": "oklch(73% 0.17 25)",
+      "terminal": "oklch(13% 0.012 258)",
+      "terminal_text": "oklch(94% 0.008 258)"
+    }
+  }
+}

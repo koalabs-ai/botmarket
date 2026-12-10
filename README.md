@@ -13,8 +13,11 @@ protocols they speak — with a ready-to-paste install command for each entry. L
 ## Use it from an agent
 
 ```json
-{ "mcpServers": { "botmarket": { "type": "http", "url": "https://botmarket.bot/mcp" } } }
+{ "mcpServers": { "botmarket": { "type": "streamableHttp", "url": "https://botmarket.bot/mcp" } } }
 ```
+
+See [`llms-install.md`](backend/llms-install.md) for the copy-paste install snippet for
+Cline and other `llms-install.md` aware clients.
 
 ## Run it locally
 

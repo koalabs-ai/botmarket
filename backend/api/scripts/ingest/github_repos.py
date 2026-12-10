@@ -233,7 +233,10 @@ def map_repo(repo: dict[str, Any], *, table: str) -> dict[str, Any] | None:
         item["tags"] = ",".join(topics) if topics else None
     elif table == "agents":
         item["category"] = base.categorize(name, desc)
-        item["protocol"] = "a2a"
+        # A GitHub repo is code to install/run, not a callable agent — no
+        # agent-card.json was fetched, so it cannot be a real A2A endpoint
+        # (see agents_a2a.py, which sets protocol='a2a' only with a card).
+        item["protocol"] = "web"
         item["tags"] = ",".join(topics) if topics else None
     return item
 

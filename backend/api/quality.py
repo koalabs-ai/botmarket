@@ -163,7 +163,32 @@ def repo_key(url: Optional[str]) -> Optional[str]:
     segs = [s for s in parts.path.split("/") if s]
     if len(segs) < 2:
         return None
-    return f"{segs[0].lower()}/{re.sub(r'.git$', '', segs[1].lower())}"
+    return f"{segs[0].lower()}/{re.sub(r'\.git$', '', segs[1].lower())}"
+
+
+def _link_key(url: Optional[str]) -> Optional[str]:
+    """The exact GitHub link a row points at (host + path, case/trailing-slash normalised).
+
+    Unlike :func:`repo_key`, this keeps any `/tree/<branch>/<path>` suffix, so two rows at
+    different paths inside a monorepo never share a link key even though they share a repo.
+    """
+    if not url:
+        return None
+    try:
+        parts = urlsplit(url.strip())
+    except ValueError:
+        return None
+    if parts.hostname not in ("github.com", "www.github.com"):
+        return None
+    path = re.sub(r"/+$", "", parts.path).lower()
+    return f"{parts.hostname.lower()}{path}"
+
+
+def _is_same_product_name(key_a: str, key_b: str) -> bool:
+    """True when one name's words are entirely contained in the other's: same product,
+    one source just gave it a longer or shorter name ("Ramp" / "Ramp Finance MCP")."""
+    words_a, words_b = set(key_a.split()), set(key_b.split())
+    return bool(words_a) and bool(words_b) and (words_a <= words_b or words_b <= words_a)
 
 
 def _host(url: Optional[str]) -> Optional[str]:
@@ -190,6 +215,54 @@ def _description_key(description: Optional[str]) -> str:
 # ---------------------------------------------------------------------------
 # Categories
 # ---------------------------------------------------------------------------
+
+# Exact GitHub topic / npm keyword -> category. A topic is the author's own label, so an
+# exact match on one of these beats the word-guessing GENERAL_RULES below. Covers both
+# synonyms of a GENERAL_RULES category (database, security, ...) and categories that have
+# no text rule at all (legal, science-research, travel-location, design, social-media,
+# crm-sales, project-mgmt, health, communication, version-control, vector-search) — checked
+# against the live category set on 2026-11-15 (`select distinct category from mcp_servers`).
+TOPIC_CATEGORY: dict[str, str] = {
+    "database": "database", "databases": "database", "sqlite": "database",
+    "postgres": "database", "postgresql": "database", "mysql": "database", "mongodb": "database",
+    "security": "security", "privacy": "security", "oauth": "security", "oauth2": "security",
+    "pentest": "security", "penetration-testing": "security", "vulnerability": "security",
+    "monitoring": "monitoring", "observability": "monitoring", "devops": "monitoring",
+    "devtools": "devtools", "developer-tools": "devtools",
+    "finance": "finance", "personal-finance": "finance", "trading": "finance",
+    "fintech": "finance", "payments": "finance",
+    "blockchain": "crypto-web3", "defi": "crypto-web3", "web3": "crypto-web3",
+    "crypto": "crypto-web3", "cryptocurrency": "crypto-web3",
+    "ecommerce": "ecommerce", "e-commerce": "ecommerce", "shopify": "ecommerce",
+    "web-scraping": "web-scraping", "scraper": "web-scraping", "scraping": "web-scraping",
+    "webscraping": "web-scraping",
+    "browser-automation": "browser-automation", "playwright": "browser-automation",
+    "puppeteer": "browser-automation", "selenium": "browser-automation",
+    "cloud": "cloud", "kubernetes": "cloud", "k8s": "cloud", "terraform": "cloud",
+    "news": "news", "weather": "news",
+    "notes": "notes-knowledge", "knowledge-base": "notes-knowledge", "memory": "notes-knowledge",
+    "note-taking": "notes-knowledge",
+    "productivity": "productivity", "task-management": "productivity",
+    "code-generation": "code", "code-review": "code",
+    "image-generation": "media", "video-generation": "media", "text-to-speech": "media",
+    "speech-to-text": "media", "tts": "media",
+    "web-search": "search", "search-engine": "search",
+    "llm": "ai-ml", "machine-learning": "ai-ml", "langchain": "ai-ml", "langgraph": "ai-ml",
+    "rag": "ai-ml",
+    "etl": "data", "data-pipeline": "data",
+    "legal": "legal", "legal-tech": "legal", "compliance": "legal",
+    "science-research": "science-research", "research": "science-research",
+    "bioinformatics": "science-research", "scientific": "science-research",
+    "travel": "travel-location", "travel-location": "travel-location",
+    "design": "design", "design-system": "design", "ui-design": "design",
+    "social-media": "social-media",
+    "crm": "crm-sales", "crm-sales": "crm-sales",
+    "project-management": "project-mgmt", "project-mgmt": "project-mgmt", "kanban": "project-mgmt",
+    "health": "health", "healthcare": "health", "medical": "health",
+    "communication": "communication", "messaging": "communication",
+    "version-control": "version-control",
+    "vector-search": "vector-search", "embeddings": "vector-search",
+}
 
 # Used only on rows the ingest classifier left as `general`; its rules look for product names.
 # These look for what a server does. Ordered: the first match wins.
@@ -221,6 +294,10 @@ def classify_general(
     name: Optional[str], description: Optional[str], tags: Optional[str] = None
 ) -> Optional[str]:
     """Topics first: they are the author's own label. Then what the name and description say."""
+    for tag in (tags or "").split(","):
+        hit = TOPIC_CATEGORY.get(tag.strip().lower())
+        if hit:
+            return hit
     words = (tags or "").replace(",", " ").replace("-", " ")
     for text in (words, f"{name or ''} {description or ''}"):
         for slug, rx in _GENERAL_RES:
@@ -442,6 +519,23 @@ def decide_mcps(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
         for r in group:
             if r is not best and not r["_dup_of"]:
                 r["_dup_of"] = best["slug"]
+
+    # 1b. Same exact link, named loosely by different sources (name_key differs but one
+    # name's words are wholly inside the other's, e.g. "Ramp" and "Ramp Finance MCP"). A
+    # monorepo's distinct sub-projects never share a link this exactly, so this is safe
+    # without the (repo, name_key) grouping above's monorepo protection.
+    by_link: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        link = _link_key(r.get("github_url"))
+        if link:
+            by_link[link].append(r)
+    for group in by_link.values():
+        if len(group) < 2:
+            continue
+        best = max(group, key=_mcp_score)
+        for r in group:
+            if r is not best and not r["_dup_of"] and _is_same_product_name(r["_key"], best["_key"]):
+                r["_dup_of"] = best["slug"]
     # A chain (a -> b, b -> c) must end at a row that is shown.
     for r in rows:
         seen = {r["slug"]}
@@ -513,6 +607,10 @@ def decide_mcps(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     return rows
 
 
+def _skill_score(r: dict[str, Any]) -> tuple:
+    return (r.get("stars") or 0, -r["id"])
+
+
 def decide_skills(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     rows = list(rows)
     groups: dict[tuple, list[dict[str, Any]]] = defaultdict(list)
@@ -530,9 +628,23 @@ def decide_skills(rows: Iterable[dict[str, Any]]) -> list[dict[str, Any]]:
     for group in groups.values():
         if len(group) < 2:
             continue
-        best = max(group, key=lambda r: (r.get("stars") or 0, -r["id"]))
+        best = max(group, key=_skill_score)
         for r in group:
             if r is not best and not r["_dup_of"]:
+                r["_dup_of"] = best.get("slug")
+
+    # Same exact link, named loosely by different sources — see decide_mcps' "1b".
+    by_link: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for r in rows:
+        link = _link_key(r.get("url"))
+        if link:
+            by_link[link].append(r)
+    for group in by_link.values():
+        if len(group) < 2:
+            continue
+        best = max(group, key=_skill_score)
+        for r in group:
+            if r is not best and not r["_dup_of"] and _is_same_product_name(r["_key"], best["_key"]):
                 r["_dup_of"] = best.get("slug")
     by_slug = {r.get("slug"): r for r in rows}
     for r in rows:

@@ -4,6 +4,11 @@
  * In dev: Vite proxies /v1, /mcp, /.well-known etc to the FastAPI sidecar on :8251.
  * In prod: same-origin (Caddy fronts both serve-spa and uvicorn).
  *
+ * Every fetch is same-origin, reads and writes alike. The VITE_BM_API_BASE
+ * read-origin override is gone along with the brand previews it existed for: a
+ * build-time setting that repoints reads is one deploy away from a page quoting
+ * another environment's numbers as its own.
+ *
  * Keep fetches small and typed. Errors propagate to the caller — the UI decides
  * whether to retry, show empty state, or surface the error.
  */
@@ -74,6 +79,8 @@ export interface Facets {
 	licenses: Facet[];
 	/** Only for kind=skills: the agents that own skills. */
 	agents?: (Facet & { name: string })[];
+	/** Only for kind=agents: category counts, scoped to `protocol` when given. */
+	categories?: Facet[];
 }
 
 export interface CategoryTop {
@@ -119,6 +126,12 @@ export interface Mcp {
 	duplicate_of?: string | null;
 	author: string | null;
 	stars: number | null;
+	forks?: number | null;
+	/** npm/PyPI weekly downloads. Null for everything not published as a package. */
+	downloads_weekly?: number | null;
+	pushed_at?: string | null;
+	ingested_at?: string | null;
+	install_kind?: string | null;
 	source: string | null;
 	status: string | null;
 	created_at: string | null;
@@ -143,6 +156,10 @@ export interface Agent {
 	is_verified: number | null;
 	is_featured: number | null;
 	source: string | null;
+	license: string | null;
+	pushed_at: string | null;
+	stars: number | null;
+	forks: number | null;
 }
 
 export interface Protocol {
@@ -234,6 +251,8 @@ export interface Skill {
 	created_at: string | null;
 	agent_slug: string | null;
 	agent_name: string | null;
+	/** 'free' | 'paid' | 'freemium'; the API fills 'free' when none is stored. */
+	pricing_model: string | null;
 }
 
 /** Copy-paste install instructions. BotMarket never hosts the skill body: it points at the author's repo. */
@@ -323,12 +342,37 @@ export interface TagFacet {
 export type SubmitKind = 'agent' | 'mcp' | 'service';
 
 export interface SubmitResult {
-	status: 'preview' | 'queued' | 'pr_opened';
+	status: 'preview' | 'queued' | 'pr_opened' | 'already_submitted';
 	kind?: string;
 	preview?: Record<string, unknown>;
 	pr_url?: string | null;
 	submission_id?: number;
 	message?: string;
+	/** already_submitted only: where the earlier submission stands. */
+	review_status?: string;
+	submitted_at?: string;
+}
+
+/** GET /v1/community: unique, likely-genuine submissions per day (never raw
+ * rows) and the latest entries a reviewer approved. */
+export interface CommunityDay {
+	date: string;
+	count: number;
+}
+export interface CommunityEntry {
+	kind: string;
+	name: string;
+	url: string;
+	description?: string;
+	submitted_at: string;
+	approved_at: string;
+}
+export interface Community {
+	days: number;
+	daily: CommunityDay[];
+	total: number;
+	counting: string;
+	recent: CommunityEntry[];
 }
 
 export interface QuestSubmitResult {
@@ -413,6 +457,22 @@ export interface OpenApiDoc {
 	>;
 }
 
+export interface HealthDay {
+	day: string;
+	probes: number;
+	ok: number;
+	/** null when nothing was probed that day — different from 0 ("all probes failed"). */
+	uptime: number | null;
+	avg_latency_ms: number | null;
+}
+
+export interface HealthHistory {
+	days: number;
+	/** The newest day that actually has a row, or null when none of them has history. */
+	through: string | null;
+	history: Record<string, HealthDay[]>;
+}
+
 export const api = {
 	stats: () => getJson<Stats>('/v1/stats'),
 
@@ -465,7 +525,7 @@ export const api = {
 	},
 
 	agentsPage: (
-		params: { q?: string; category?: string; health?: string } & BrowseParams = {}
+		params: { q?: string; category?: string; health?: string; protocol?: string } & BrowseParams = {}
 	) => getPage<Agent>('/v1/agents', params),
 
 	agent: (slug: string) => getJson<Agent>(`/v1/agent/${encodeURIComponent(slug)}`),
@@ -516,6 +576,8 @@ export const api = {
 	) => postJson<QuestSubmitResult>(`/v1/quest/${encodeURIComponent(slug)}/submit`, body),
 
 	service: (slug: string) => getJson<X402Service>(`/v1/service/${encodeURIComponent(slug)}`),
+
+	community: (days = 60) => getJson<Community>(`/v1/community?days=${days}`),
 
 	submit: (body: { kind: SubmitKind; url: string; contact?: string } & Record<string, unknown>) =>
 		postJson<SubmitResult>('/v1/submit', body),
@@ -572,8 +634,8 @@ export const api = {
 	toolsPage: (params: { q?: string; category?: string } & PageParams = {}) =>
 		getPage<Tool>('/v1/tools', params),
 
-	facets: (kind: 'mcps' | 'agents' | 'skills') =>
-		getJson<Facets>(`/v1/facets?kind=${kind}`),
+	facets: (kind: 'mcps' | 'agents' | 'skills', protocol?: 'a2a' | 'web') =>
+		getJson<Facets>(`/v1/facets?kind=${kind}${protocol ? `&protocol=${protocol}` : ''}`),
 
 	topByCategory: () => getJson<CategoryTop[]>('/v1/top-by-category'),
 
@@ -583,6 +645,12 @@ export const api = {
 
 	tags: (kind: 'mcps' | 'agents', limit = 8) =>
 		getJson<TagFacet[]>(`/v1/tags?kind=${kind}&limit=${limit}`),
+
+	/** Recorded daily uptime per agent. Only days that have rows come back. */
+	agentsHealthHistory: (slugs: string[], days = 7) =>
+		getJson<HealthHistory>(
+			`/v1/agents/health-history?days=${days}&slugs=${encodeURIComponent(slugs.join(','))}`
+		),
 
 	healthSummary: () => getJson<HealthSummary>('/v1/health/summary')
 };

@@ -1,4 +1,6 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import StateBox from '$lib/components/StateBox.svelte';
 	import Sources from '$lib/components/Sources.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
@@ -57,20 +59,19 @@
 	}
 </script>
 
-<svelte:head><title>Frameworks — BotMarket</title></svelte:head>
+<svelte:head><title>Frameworks | BotMarket</title></svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">Frameworks</h1>
-	<p class="bm-dim">Agent frameworks — LangChain, CrewAI, AutoGen and friends.</p>
-</section>
+<header class="bm-hero">
+	<h1 class="bm-hero-title">Frameworks</h1>
+	<p class="bm-dim">Agent frameworks: LangChain, CrewAI, AutoGen and the rest.</p>
+</header>
 
 <form onsubmit={runSearch} class="bm-row" style="margin-bottom: 6px;">
 	<input
 		type="search"
 		bind:value={q}
 		placeholder="Search frameworks…"
-		class="bm-mono"
-		style="flex:1; min-width:280px; padding:10px 14px; background:var(--ks-card); border:1px solid var(--ks-border); border-radius:7px; color:var(--ks-text); font-size:14px;"
+		class="list-search"
 	/>
 	<button class="bm-btn bm-btn-primary" type="submit">Search</button>
 </form>
@@ -80,14 +81,9 @@
 {/if}
 
 {#if loading}
-	<p class="bm-dim">Loading…</p>
+	<StateBox kind="loading" what="frameworks" />
 {:else if frameworks.length === 0}
-	<div class="bm-card" style="margin-top: 16px;">
-		<p>
-			0 matches{#if q}&nbsp;for <span class="bm-mono">"{q}"</span>{/if}.
-		</p>
-		<p class="bm-dim">Try a different query or clear the filters above.</p>
-	</div>
+	<StateBox kind="empty" what="frameworks" detail="Try a different query, or clear the filters above." />
 {:else}
 	<p class="bm-dim" style="margin: 16px 0;">
 		<span class="bm-mono">{frameworks.length}</span> framework{frameworks.length === 1 ? '' : 's'}
@@ -117,3 +113,11 @@
 		{/each}
 	</div>
 {/if}
+
+<style>
+	.list-search {
+		flex: 1;
+		min-width: 240px;
+		padding: 8px 12px;
+	}
+</style>

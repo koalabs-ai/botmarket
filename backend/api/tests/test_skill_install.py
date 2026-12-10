@@ -173,7 +173,7 @@ def test_preview_does_not_follow_redirects():
     "https://evil.example.com/SKILL.md",
     "http://raw.githubusercontent.com/o/r/HEAD/SKILL.md",          # http
     "https://raw.githubusercontent.com.evil.com/o/r/HEAD/SKILL.md",  # lookalike
-    "http://172.16.0.10:8784/v1/skills/x",                       # private address
+    "http://100.64.1.1:8784/v1/skills/x",                       # private address
     None, "",
 ])
 def test_preview_refuses_anything_but_the_raw_github_host(url):

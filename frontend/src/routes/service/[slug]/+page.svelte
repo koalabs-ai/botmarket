@@ -1,4 +1,6 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import StateBox from '$lib/components/StateBox.svelte';
 	import Sources from '$lib/components/Sources.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
@@ -19,25 +21,25 @@
 	});
 </script>
 
-<svelte:head><title>{svc?.name ?? 'Service'} — BotMarket</title></svelte:head>
+<svelte:head><title>{svc?.name ?? 'Service'} | BotMarket</title></svelte:head>
 
 {#if loading}
-	<p class="bm-dim">Loading…</p>
+	<StateBox kind="loading" what="this service" />
 {:else if err || !svc}
 	<div class="bm-card"><p>Service not found. <a href="/payments">← Back</a></p></div>
 {:else}
-	<section class="bm-hero" style="padding: 32px 0 16px;">
-		<p class="bm-faint" style="font-size: 12px; margin: 0 0 4px;">
+	<header class="bm-hero">
+		<p class="bm-crumb">
 			<a href="/payments">Payments</a> /
 		</p>
-		<h1 style="font-size: 32px; margin: 0 0 8px;">{svc.name}</h1>
+		<h1 class="bm-hero-title">{svc.name}</h1>
 		<div class="bm-row" style="margin-bottom: 12px;">
 			{#if svc.protocol}<span class="bm-chip bm-chip-purple">{svc.protocol}</span>{/if}
 			{#if svc.price}<span class="bm-chip bm-chip-cyan">{svc.price} {svc.currency ?? 'USDC'}</span>{/if}
 			{#if svc.network}<span class="bm-chip bm-mono">{svc.network}</span>{/if}
 		</div>
 		{#if svc.description}<p style="max-width: 720px;">{svc.description}</p>{/if}
-	</section>
+	</header>
 	{#if svc.url}
 		<div class="bm-row"><a class="bm-btn" href={svc.url} target="_blank" rel="noopener">Open service</a></div>
 	{/if}

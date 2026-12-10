@@ -97,6 +97,7 @@ def map_package(pkg: dict[str, Any], *, downloads_weekly: int | None = None) -> 
         "github_url": _github_url(links.get("repository") or meta.get("repository")),
         "author": author if isinstance(author, str) else None,
         "category": base.categorize(name, desc),
+        "tags": ",".join(str(k).lower() for k in (meta.get("keywords") or []) if k) or None,
         "install_command": f"npx {name}" if not version else f"npx {name}@{version}",
         "license": license_ids if isinstance(license_ids, str) else None,
         "pushed_at": meta.get("date"),

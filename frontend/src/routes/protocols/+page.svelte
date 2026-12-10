@@ -1,4 +1,6 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import StateBox from '$lib/components/StateBox.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api, type Protocol } from '$lib/api';
@@ -56,22 +58,21 @@
 	}
 </script>
 
-<svelte:head><title>Protocols — BotMarket</title></svelte:head>
+<svelte:head><title>Protocols | BotMarket</title></svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">Protocols</h1>
+<header class="bm-hero">
+	<h1 class="bm-hero-title">Protocols</h1>
 	<p class="bm-dim">
 		The connective tissue: MCP, A2A, x402, MTP (Tree), MRP, L402, AP2, and more.
 	</p>
-</section>
+</header>
 
 <form onsubmit={runSearch} class="bm-row" style="margin-bottom: 6px;">
 	<input
 		type="search"
 		bind:value={q}
 		placeholder="Search protocols (e.g. x402, payments, identity)…"
-		class="bm-mono"
-		style="flex:1; min-width:280px; padding:10px 14px; background:var(--ks-card); border:1px solid var(--ks-border); border-radius:7px; color:var(--ks-text); font-size:14px;"
+		class="list-search"
 	/>
 	<button class="bm-btn bm-btn-primary" type="submit">Search</button>
 </form>
@@ -79,14 +80,9 @@
 <FilterChips options={KIND_OPTIONS} selected={kind} onSelect={pickKind} ariaLabel="Kind" />
 
 {#if loading}
-	<p class="bm-dim">Loading…</p>
+	<StateBox kind="loading" what="protocols" />
 {:else if protocols.length === 0}
-	<div class="bm-card" style="margin-top: 16px;">
-		<p>
-			0 matches{#if q}&nbsp;for <span class="bm-mono">"{q}"</span>{/if}.
-		</p>
-		<p class="bm-dim">Try a different query or clear the kind filter.</p>
-	</div>
+	<StateBox kind="empty" what="protocols" detail="Try a different query, or clear the filters above." />
 {:else}
 	<div class="bm-grid bm-grid-wide" style="margin-top: 16px;">
 		{#each protocols as p (p.slug)}
@@ -111,3 +107,11 @@
 		{/each}
 	</div>
 {/if}
+
+<style>
+	.list-search {
+		flex: 1;
+		min-width: 240px;
+		padding: 8px 12px;
+	}
+</style>

@@ -1,4 +1,6 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import StateBox from '$lib/components/StateBox.svelte';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api, type Quest, type QuestStats, type QuestSubmitResult } from '$lib/api';
@@ -57,18 +59,18 @@
 	}
 </script>
 
-<svelte:head><title>{quest?.title ?? 'Quest'} — BotMarket</title></svelte:head>
+<svelte:head><title>{quest?.title ?? 'Quest'} | BotMarket</title></svelte:head>
 
 {#if loading}
-	<p class="bm-dim">Loading…</p>
+	<StateBox kind="loading" what="this quest" />
 {:else if err || !quest}
 	<div class="bm-card"><p>Quest not found. <a href="/quests">← Back</a></p></div>
 {:else}
-	<section class="bm-hero" style="padding: 32px 0 16px;">
-		<p class="bm-faint" style="font-size: 12px; margin: 0 0 4px;">
+	<header class="bm-hero">
+		<p class="bm-crumb">
 			<a href="/quests">Quests</a> /
 		</p>
-		<h1 style="font-size: 32px; margin: 0 0 8px;">{quest.title}</h1>
+		<h1 class="bm-hero-title">{quest.title}</h1>
 		<div class="bm-row" style="margin-bottom: 12px;">
 			{#if quest.protocol}<span class="bm-chip bm-chip-purple">{quest.protocol}</span>{/if}
 			<span class="bm-chip">{quest.verification_mode}</span>
@@ -77,7 +79,7 @@
 			{#if stats}<span class="bm-chip bm-chip-muted">{stats.total} completions</span>{/if}
 		</div>
 		{#if quest.description}<p style="max-width: 720px;">{quest.description}</p>{/if}
-	</section>
+	</header>
 
 	{#if renderedInstructions}
 		<section class="bm-section-h"><h2>Instructions</h2></section>
@@ -103,7 +105,7 @@
 				</ul>
 			{/if}
 			{#if submitResult.pr_url}
-				<p><a href={submitResult.pr_url} target="_blank" rel="noopener">View pull request →</a></p>
+				<p><a href={submitResult.pr_url} target="_blank" rel="noopener">View pull request</a></p>
 			{/if}
 			{#if !submitResult.ok}
 				<button
@@ -125,7 +127,7 @@
 					submitCompletion();
 				}}
 			>
-				<label class="bm-faint" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;" for="quest-submit-url">
+				<label class="bm-faint" style="font-size: 12px;" for="quest-submit-url">
 					URL where your work lives
 				</label>
 				<input
@@ -137,8 +139,8 @@
 					class="bm-mono"
 					style="width: 100%; box-sizing: border-box; margin: 6px 0 12px; padding: 10px 14px; background: var(--bg-card); border: 1px solid var(--border); border-radius: 7px; color: var(--text); font-size: 14px;"
 				/>
-				<label class="bm-faint" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;" for="quest-submit-identity">
-					Identity (optional — DID, GitHub handle, agent URL)
+				<label class="bm-faint" style="font-size: 12px;" for="quest-submit-identity">
+					Identity (optional: DID, GitHub handle or agent URL)
 				</label>
 				<input
 					id="quest-submit-identity"

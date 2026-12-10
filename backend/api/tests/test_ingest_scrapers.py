@@ -170,6 +170,7 @@ CLINE_PAGE = [
      "name": "Postman API Tools", "author": "postmanlabs",
      "description": "Manage Postman workspaces, collections and API testing.",
      "category": "developer-tools", "tags": ["api-management"],
+     "logoUrl": "https://postman.com/logo.png",
      "readmeContent": "# huge, ignored"},
     {"mcpId": "", "githubUrl": "", "name": "Broken Entry",
      "author": "nobody", "description": "no github url -> skipped"},
@@ -334,6 +335,7 @@ def test_cline_mcp_scrape_maps():
     item = items[0]
     assert item["slug"] == "postmanlabs-postman-mcp-server"
     assert item["github_url"] == "https://github.com/postmanlabs/postman-mcp-server"
+    assert item["icon_url"] == "https://postman.com/logo.png"
     assert item["author"] == "postmanlabs"
     assert item["source"] == "cline"
     assert "readmeContent" not in item

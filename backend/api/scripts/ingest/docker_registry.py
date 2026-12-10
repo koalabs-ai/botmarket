@@ -48,11 +48,31 @@ def map_server(doc: dict[str, Any]) -> dict[str, Any] | None:
     about = doc.get("about") or {}
     meta = doc.get("meta") or {}
     src = doc.get("source") or {}
+    remote = doc.get("remote") or {}
     title = str(about.get("title") or name).strip()
     desc = str(about.get("description") or "").strip() or None
     project = str(src.get("project") or "").strip()
     tags = [str(t).lower() for t in (meta.get("tags") or []) if t]
     category = str(meta.get("category") or "").strip().lower() or base.categorize(title, desc)
+
+    is_remote = str(doc.get("type") or "").strip().lower() == "remote"
+    remote_url = str(remote.get("url") or "").strip()
+    transport = str(remote.get("transport_type") or "").strip().lower()
+    if is_remote:
+        if not remote_url:
+            return None
+        if transport == "streamable-http":
+            install_kind = "remote-http"
+        elif transport == "sse":
+            install_kind = "remote-sse"
+        else:
+            # Unknown or missing transport: skip rather than misclassify.
+            return None
+        install_command = remote_url
+    else:
+        install_kind = "docker-mcp"
+        install_command = f"docker mcp server enable {name}"
+
     return {
         "name": title,
         "slug": f"docker-mcp-{base.slugify(name)}",
@@ -61,7 +81,8 @@ def map_server(doc: dict[str, Any]) -> dict[str, Any] | None:
         "github_url": project if project.startswith("https://github.com/") else None,
         "category": category,
         "author": "docker",
-        "install_command": f"docker mcp server enable {name}",
+        "install_kind": install_kind,
+        "install_command": install_command,
         "tags": ",".join(tags) or None,
         "stars": 0,
         "source": SOURCE_LABEL,

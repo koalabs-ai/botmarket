@@ -1,8 +1,11 @@
+<!-- koa-design: 2026.11.14 -->
 <script lang="ts">
+	import { NONE } from '$lib/market';
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { api, type SubmitKind, type SubmitResult } from '$lib/api';
 	import { Bot, Server, Coins } from '@lucide/svelte';
+	import CommunityActivity from '$lib/components/CommunityActivity.svelte';
 
 	const KINDS: { id: SubmitKind; label: string; desc: string; icon: typeof Bot }[] = [
 		{
@@ -68,7 +71,8 @@
 		result = null;
 		try {
 			const res = await api.submitPreview(payload());
-			preview = res.preview ?? null;
+			if (res.status === 'already_submitted') result = res;
+			else preview = res.preview ?? null;
 		} catch (e) {
 			err = (e as Error).message;
 		} finally {
@@ -89,7 +93,7 @@
 	}
 
 	function fmt(value: unknown): string {
-		if (value == null) return '—';
+		if (value == null) return NONE;
 		if (Array.isArray(value)) return value.map(fmt).join(', ');
 		if (typeof value === 'object')
 			return Object.entries(value as Record<string, unknown>)
@@ -99,15 +103,16 @@
 	}
 </script>
 
-<svelte:head><title>Submit — BotMarket</title></svelte:head>
+<svelte:head><title>Submit | BotMarket</title></svelte:head>
 
-<section class="bm-hero" style="padding: 32px 0 16px;">
-	<h1 style="font-size: 32px; margin: 0 0 8px;">Submit</h1>
+<header class="bm-hero">
+	<h1 class="bm-hero-title">Submit</h1>
 	<p class="bm-dim">
-		Add an agent, MCP server, or x402 service to the directory. Validated instantly;
-		listed after review.
+		Add an agent, MCP server, or x402 service to the directory. Validated instantly; listed only
+		after a person reviews it. Spam, scams, malware and deceptive listings are rejected. Send each
+		URL once.
 	</p>
-</section>
+</header>
 
 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; margin-bottom: 20px;">
 	{#each KINDS as k (k.id)}
@@ -131,7 +136,14 @@
 
 {#if result}
 	<div class="bm-card" style="max-width: 720px;">
-		{#if result.status === 'pr_opened' && result.pr_url}
+		{#if result.status === 'already_submitted'}
+			<p><span class="bm-chip">Already submitted</span></p>
+			<p>
+				This URL is already in our records
+				{#if result.submission_id}(#{result.submission_id}){/if}, so there is no need to send it
+				again. Every submission is reviewed by a person before it is listed.
+			</p>
+		{:else if result.status === 'pr_opened' && result.pr_url}
 			<p><span class="bm-chip bm-chip-green">PR opened</span></p>
 			<p>
 				Your submission validated and a pull request was opened against the registry:
@@ -147,7 +159,7 @@
 			</p>
 		{/if}
 		<p class="bm-dim" style="margin-bottom: 0;">
-			<a href="/submit">Submit another →</a>
+			<a href="/submit">Submit another</a>
 		</p>
 	</div>
 {:else}
@@ -158,7 +170,7 @@
 				fetchPreview();
 			}}
 		>
-			<label class="bm-faint" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;" for="submit-url">
+			<label class="bm-faint" style="font-size: 12px;" for="submit-url">
 				{kind === 'agent' ? 'Agent base URL' : kind === 'mcp' ? 'Server or registry URL' : 'Service URL'}
 			</label>
 			<input
@@ -178,7 +190,7 @@
 			{#if kind === 'service'}
 				<div class="bm-row" style="gap: 12px; flex-wrap: wrap; margin-bottom: 12px;">
 					<div style="flex: 1; min-width: 120px;">
-						<label class="bm-faint" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;" for="submit-price">Price</label>
+						<label class="bm-faint" style="font-size: 12px;" for="submit-price">Price</label>
 						<input
 							id="submit-price"
 							type="text"
@@ -190,7 +202,7 @@
 						/>
 					</div>
 					<div style="flex: 1; min-width: 120px;">
-						<label class="bm-faint" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;" for="submit-currency">Currency</label>
+						<label class="bm-faint" style="font-size: 12px;" for="submit-currency">Currency</label>
 						<input
 							id="submit-currency"
 							type="text"
@@ -200,7 +212,7 @@
 						/>
 					</div>
 					<div style="flex: 1; min-width: 160px;">
-						<label class="bm-faint" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;" for="submit-network">Network</label>
+						<label class="bm-faint" style="font-size: 12px;" for="submit-network">Network</label>
 						<input
 							id="submit-network"
 							type="text"
@@ -212,7 +224,7 @@
 				</div>
 			{/if}
 
-			<label class="bm-faint" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;" for="submit-contact">
+			<label class="bm-faint" style="font-size: 12px;" for="submit-contact">
 				Contact (optional)
 			</label>
 			<input
@@ -248,10 +260,14 @@
 		<div class="bm-card" style="max-width: 720px;">
 			<dl style="margin: 0; display: grid; grid-template-columns: 140px 1fr; row-gap: 8px; column-gap: 16px;">
 				{#each Object.entries(preview) as [key, value] (key)}
-					<dt class="bm-faint" style="font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em;">{key}</dt>
+					<dt class="bm-faint" style="font-size: 12px;">{key}</dt>
 					<dd style="margin: 0; overflow-wrap: anywhere;">{fmt(value)}</dd>
 				{/each}
 			</dl>
 		</div>
 	{/if}
 {/if}
+
+<div style="margin-top: 32px;">
+	<CommunityActivity showSubmitLink={false} />
+</div>

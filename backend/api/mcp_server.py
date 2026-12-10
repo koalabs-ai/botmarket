@@ -374,7 +374,7 @@ def _impl_search_agents(args: dict) -> dict:
     limit = min(int(args.get("limit", 20) or 20), 100)
     where, params = ["status='active'"], []
     if category:
-        where.append("category = ?")
+        where.append("t.category = ?")
         params.append(category)
     select = (
         "SELECT id, slug, name, description, url, category, protocol, "
@@ -386,7 +386,7 @@ def _impl_search_agents(args: dict) -> dict:
             ids, _ = catalog_search.search_ids(db, "agents", q, where, params, limit, 0)
         else:
             ids = [r[0] for r in db.execute(
-                "SELECT id FROM agents WHERE " + " AND ".join(where) + " ORDER BY name LIMIT ?",
+                "SELECT t.id FROM agents t WHERE " + " AND ".join(where) + " ORDER BY t.name LIMIT ?",
                 [*params, limit],
             )]
         rows = catalog_search.fetch_in_order(db, select, ids)

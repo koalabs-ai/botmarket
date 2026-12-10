@@ -128,3 +128,11 @@ def test_mcp_detail_exposes_owner_docs_and_setup_links(client):
     got = client.get(f"/v1/mcp/{slug}").json()
     assert got["docs_url"] == "https://example.com/docs"
     assert got["setup_url"] == "https://example.com/docs/mcp"
+
+
+def test_apewisdom_mcp_source_registered_free_and_open():
+    src = SOURCES["apewisdom-mcp"]
+    assert src["open"] is True
+    assert src["cost"] == "free"
+    assert src["home"].startswith("https://apewisdom.io")
+    assert src["terms"]
